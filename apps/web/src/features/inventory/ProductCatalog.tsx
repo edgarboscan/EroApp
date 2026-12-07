@@ -33,6 +33,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { convertUnitQuantity } from "@ero/shared";
+import { AddonsManagerModal, ProductAddonItem } from "./AddonsManagerModal";
+import { IngredientSearchSelect } from "./IngredientSearchSelect";
 import { useAuthStore } from "../../stores/authStore";
 import { formatMoneyUSD, formatNumber } from "../../utils/formatters";
 import { showConfirmQuestion } from "../../lib/sweetalert";
@@ -157,18 +160,23 @@ const DEFAULT_FALLBACK_TEMPLATES: PresentationTemplateItem[] = [
 export interface Department {
   id: string;
   name: string;
+  profitMargin?: number | null;
 }
 
 export interface Group {
   id: string;
   departmentId: string;
   name: string;
+  profitMargin?: number | null;
+  effectiveMargin?: number | null;
 }
 
 export interface Subgroup {
   id: string;
   groupId: string;
   name: string;
+  profitMargin?: number | null;
+  effectiveMargin?: number | null;
 }
 
 export interface TaxRate {
@@ -224,12 +232,42 @@ export const ProductCatalog: React.FC = () => {
   const [isLabelModalOpen, setIsLabelModalOpen] = useState<boolean>(false);
   const [selectedProductForLabels, setSelectedProductForLabels] =
     useState<any>(null);
+  const [isAddonsModalOpen, setIsAddonsModalOpen] = useState<boolean>(false);
+  const [allAddons, setAllAddons] = useState<ProductAddonItem[]>([]);
+  const [compositeCostSource, setCompositeCostSource] = useState<"COST_PRICE" | "SALE_PRICE">("COST_PRICE");
+
+  // Receta (Producto Compuesto) y Adicionales Asignados al producto actual
+  const [recipeItems, setRecipeItems] = useState<
+    {
+      ingredientProductId: string;
+      ingredientSku: string;
+      ingredientName: string;
+      ingredientBaseUnit: string;
+      ingredientCostPrice: number;
+      ingredientBasePrice?: number;
+      quantity: number;
+      unitOfMeasure: string;
+      notes?: string;
+    }[]
+  >([]);
+  const [newRecipeProdId, setNewRecipeProdId] = useState<string>("");
+  const [newRecipeQty, setNewRecipeQty] = useState<number>(1);
+  const [newRecipeUom, setNewRecipeUom] = useState<string>("GR");
+
+  const [assignedAddons, setAssignedAddons] = useState<
+    {
+      addonId: string;
+      overridePriceUsd: number | null;
+      isRequired: boolean;
+      maxQuantity: number;
+    }[]
+  >([]);
 
   // Estado del formulario de producto
   const [isEditingProduct, setIsEditingProduct] = useState<boolean>(false);
   const [currentProductId, setCurrentProductId] = useState<string | null>(null);
   const [productTab, setProductTab] = useState<
-    "general" | "pricing" | "presentations" | "stock"
+    "general" | "pricing" | "presentations" | "stock" | "recipe" | "addons"
   >("general");
   const [isSavingProduct, setIsSavingProduct] = useState<boolean>(false);
 
@@ -357,7 +395,7 @@ export const ProductCatalog: React.FC = () => {
   const fetchAuxiliaryData = useCallback(async () => {
     try {
       const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
-      const [depRes, grpRes, subRes, brandRes, unitRes, presRes, taxRes] =
+      const [depRes, grpRes, subRes, brandRes, unitRes, presRes, taxRes, addonsRes, rulesRes] =
         await Promise.all([
           fetch("/api/inventory/departments", { headers }),
           fetch("/api/inventory/groups", { headers }),
@@ -366,6 +404,8 @@ export const ProductCatalog: React.FC = () => {
           fetch("/api/inventory/units", { headers }),
           fetch("/api/inventory/presentations", { headers }),
           fetch("/api/pricing/tax-rates", { headers }),
+          fetch("/api/inventory/addons", { headers }),
+          fetch("/api/config/business-rules", { headers }),
         ]);
 
       if (depRes.ok) {
@@ -395,6 +435,16 @@ export const ProductCatalog: React.FC = () => {
       if (taxRes.ok) {
         const j = await taxRes.json();
         setTaxRates(j.data || []);
+      }
+      if (addonsRes.ok) {
+        const j = await addonsRes.json();
+        setAllAddons(j.data || []);
+      }
+      if (rulesRes.ok) {
+        const j = await rulesRes.json();
+        if (j.data?.compositeCostSource === "SALE_PRICE" || j.data?.compositeCostSource === "COST_PRICE") {
+          setCompositeCostSource(j.data.compositeCostSource);
+        }
       }
     } catch {
       // Ignorar fallas silenciosas en auxiliares
@@ -522,11 +572,68 @@ export const ProductCatalog: React.FC = () => {
     return Number((base * (1 + selectedTaxRateValue / 100)).toFixed(2));
   }, [productForm.basePrice, productForm.taxInclusive, selectedTaxRateValue]);
 
+  // Utilidad vigente según Subgrupo -> Grupo -> Departamento
+  const activeHierarchyMargin = useMemo(() => {
+    const sub = subgroups.find((s) => s.id === productForm.subgroupId);
+    if (sub && sub.effectiveMargin !== null && sub.effectiveMargin !== undefined) {
+      return Number(sub.effectiveMargin);
+    }
+    if (sub && sub.profitMargin !== null && sub.profitMargin !== undefined) {
+      return Number(sub.profitMargin);
+    }
+    const grp = groups.find((g) => g.id === productForm.groupId);
+    if (grp && grp.effectiveMargin !== null && grp.effectiveMargin !== undefined) {
+      return Number(grp.effectiveMargin);
+    }
+    if (grp && grp.profitMargin !== null && grp.profitMargin !== undefined) {
+      return Number(grp.profitMargin);
+    }
+    const dep = departments.find((d) => d.id === productForm.departmentId);
+    if (dep && dep.profitMargin !== null && dep.profitMargin !== undefined) {
+      return Number(dep.profitMargin);
+    }
+    return 0;
+  }, [subgroups, groups, departments, productForm.subgroupId, productForm.groupId, productForm.departmentId]);
+
+  const compositeRecipeTotalCost = useMemo(() => {
+    return recipeItems.reduce((sum, it) => {
+      const conv = convertUnitQuantity(it.quantity, it.unitOfMeasure, it.ingredientBaseUnit);
+      const unitVal =
+        compositeCostSource === "SALE_PRICE"
+          ? Number(it.ingredientBasePrice ?? it.ingredientCostPrice ?? 0)
+          : Number(it.ingredientCostPrice ?? 0);
+      return sum + conv * unitVal;
+    }, 0);
+  }, [recipeItems, compositeCostSource]);
+
+  // Recalcular costo y precio de venta al cambiar receta, regla de negocio o utilidad de jerarquía en productos compuestos
+  useEffect(() => {
+    if (!isProductModalOpen || productForm.productType !== "kit" || recipeItems.length === 0) {
+      return;
+    }
+    const nextCost = Number(compositeRecipeTotalCost.toFixed(4));
+    const nextBasePrice =
+      activeHierarchyMargin > 0
+        ? Number((nextCost * (1 + activeHierarchyMargin / 100)).toFixed(2))
+        : Number(nextCost.toFixed(2));
+
+    setProductForm((prev) => {
+      if (prev.costPrice === nextCost && prev.basePrice === nextBasePrice) return prev;
+      return {
+        ...prev,
+        costPrice: nextCost,
+        basePrice: nextBasePrice,
+      };
+    });
+  }, [isProductModalOpen, productForm.productType, recipeItems.length, compositeRecipeTotalCost, activeHierarchyMargin]);
+
   // Abrir Modal para Nuevo Producto
   const handleOpenCreateProduct = () => {
     setIsEditingProduct(false);
     setCurrentProductId(null);
     setProductTab("general");
+    setRecipeItems([]);
+    setAssignedAddons([]);
     const defaultTax = taxRates.find((t) => t.rate === 16)?.id || "";
     setProductForm({
       sku: "",
@@ -649,6 +756,32 @@ export const ProductCatalog: React.FC = () => {
         skus: Array.isArray(p.skus) ? p.skus : [],
         presentations: Array.isArray(p.presentations) ? p.presentations : [],
       });
+
+      const [recRes, prodAddonsRes] = await Promise.all([
+        fetch(`/api/inventory/products/${p.id}/recipe`, { headers }),
+        fetch(`/api/inventory/products/${p.id}/addons`, { headers }),
+      ]);
+      if (recRes.ok) {
+        const rJson = await recRes.json();
+        setRecipeItems(Array.isArray(rJson.data) ? rJson.data : []);
+      } else {
+        setRecipeItems([]);
+      }
+      if (prodAddonsRes.ok) {
+        const aJson = await prodAddonsRes.json();
+        setAssignedAddons(
+          Array.isArray(aJson.data)
+            ? aJson.data.map((a: any) => ({
+                addonId: a.addonId,
+                overridePriceUsd: a.overridePriceUsd ?? null,
+                isRequired: Boolean(a.isRequired),
+                maxQuantity: Number(a.maxQuantity || 1),
+              }))
+            : []
+        );
+      } else {
+        setAssignedAddons([]);
+      }
 
       setIsProductModalOpen(true);
     } catch (err: any) {
@@ -840,6 +973,42 @@ export const ProductCatalog: React.FC = () => {
         throw new Error(
           json.error?.message || json.message || "Error al guardar el producto",
         );
+      }
+
+      const savedProductId = isEditingProduct
+        ? currentProductId
+        : json.data?.id || json.id;
+
+      if (savedProductId) {
+        if (productForm.productType === "kit" || recipeItems.length > 0) {
+          await fetch(`/api/inventory/products/${savedProductId}/recipe`, {
+            method: "PUT",
+            headers,
+            body: JSON.stringify({
+              items: recipeItems.map((it, idx) => ({
+                ingredientProductId: it.ingredientProductId,
+                quantity: Number(it.quantity),
+                unitOfMeasure: it.unitOfMeasure,
+                notes: it.notes || null,
+                sortOrder: idx,
+              })),
+            }),
+          });
+        }
+
+        await fetch(`/api/inventory/products/${savedProductId}/addons`, {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({
+            addons: assignedAddons.map((a, idx) => ({
+              addonId: a.addonId,
+              overridePriceUsd: a.overridePriceUsd,
+              isRequired: a.isRequired,
+              maxQuantity: a.maxQuantity,
+              sortOrder: idx,
+            })),
+          }),
+        });
       }
 
       toast.success(
@@ -1623,6 +1792,17 @@ export const ProductCatalog: React.FC = () => {
           <Button
             size="sm"
             variant="outline"
+            onClick={() => setIsAddonsModalOpen(true)}
+            className="rounded-lg"
+            title="Gestionar catálogo de adicionales y modificadores"
+          >
+            <Tag className="w-4 h-4 mr-1.5 text-amber-600" />
+            Adicionales
+          </Button>
+
+          <Button
+            size="sm"
+            variant="outline"
             onClick={handleExportCSV}
             disabled={isLoading || filteredProducts.length === 0}
             className="rounded-lg"
@@ -1877,6 +2057,38 @@ export const ProductCatalog: React.FC = () => {
             >
               4. Stock & Ubicación
             </button>
+            <button
+              type="button"
+              onClick={() => setProductTab("recipe")}
+              className={`px-3 py-1.5 rounded-lg font-medium transition-colors flex items-center gap-1.5 ${
+                productTab === "recipe"
+                  ? "bg-sky-50 text-sky-700 font-semibold"
+                  : "text-neutral-400 hover:bg-neutral-100"
+              }`}
+            >
+              <span>5. Receta / Compuesto</span>
+              {recipeItems.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-200 text-amber-900 text-[10px]">
+                  {recipeItems.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setProductTab("addons")}
+              className={`px-3 py-1.5 rounded-lg font-medium transition-colors flex items-center gap-1.5 ${
+                productTab === "addons"
+                  ? "bg-sky-50 text-sky-700 font-semibold"
+                  : "text-neutral-400 hover:bg-neutral-100"
+              }`}
+            >
+              <span>6. Adicionales</span>
+              {assignedAddons.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-sky-200 text-sky-900 text-[10px]">
+                  {assignedAddons.length}
+                </span>
+              )}
+            </button>
           </div>
 
           {/* PESTAÑA 1: DATOS GENERALES */}
@@ -1980,7 +2192,7 @@ export const ProductCatalog: React.FC = () => {
                   >
                     <option value="physical">Físico / Mercancía</option>
                     <option value="service">Servicio</option>
-                    <option value="kit">Kit / Combo</option>
+                    <option value="kit">Producto Compuesto / Receta (Kit)</option>
                     <option value="raw_material">Materia Prima</option>
                   </select>
                 </div>
@@ -2346,16 +2558,23 @@ export const ProductCatalog: React.FC = () => {
                   step="0.0001"
                   min="0"
                   value={productForm.costPrice}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const newCost = parseFloat(e.target.value) || 0;
+                    const effectiveMargin = activeHierarchyMargin;
+                    const updatedBasePrice =
+                      effectiveMargin > 0
+                        ? Number((newCost * (1 + effectiveMargin / 100)).toFixed(2))
+                        : productForm.basePrice;
                     setProductForm({
                       ...productForm,
-                      costPrice: parseFloat(e.target.value) || 0,
-                    })
-                  }
+                      costPrice: newCost,
+                      basePrice: updatedBasePrice,
+                    });
+                  }}
                   className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-400 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
                 <Input
-                  label="Precio Base ($) *"
+                  label={`Precio Base ($) *${activeHierarchyMargin > 0 ? ` (${activeHierarchyMargin}% util.)` : ""}`}
                   type="number"
                   step="0.0001"
                   min="0"
@@ -2812,6 +3031,306 @@ export const ProductCatalog: React.FC = () => {
                     }
                   />
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* PESTAÑA 5: RECETA / PRODUCTO COMPUESTO */}
+          {productTab === "recipe" && (
+            <div className="flex flex-col gap-4">
+              <div className="p-3 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg text-xs text-amber-900 dark:text-amber-200">
+                Configura los ingredientes que se descontarán automáticamente del inventario al vender este producto (por ejemplo, gramos de queso o harina para 1 Pizza). Las cantidades se convierten automáticamente a la unidad base de cada ingrediente.
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                <div className="sm:col-span-6">
+                  <label className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                    Ingrediente / Materia Prima
+                  </label>
+                  <IngredientSearchSelect
+                    options={products
+                      .filter((p) => p.id !== currentProductId)
+                      .map((p) => ({
+                        id: p.id,
+                        sku: p.sku,
+                        name: p.name,
+                        unitOfMeasure: p.unitOfMeasure || "UND",
+                      }))}
+                    value={newRecipeProdId}
+                    onChange={(pid) => {
+                      setNewRecipeProdId(pid);
+                      const found = products.find((p) => p.id === pid);
+                      if (found) setNewRecipeUom(found.unitOfMeasure || "GR");
+                    }}
+                    placeholder="Buscar ingrediente por nombre o SKU..."
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                    Cantidad
+                  </label>
+                  <input
+                    type="number"
+                    min="0.0001"
+                    step="any"
+                    value={newRecipeQty}
+                    onChange={(e) => setNewRecipeQty(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                    Unidad
+                  </label>
+                  <select
+                    value={newRecipeUom}
+                    onChange={(e) => setNewRecipeUom(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg"
+                  >
+                    {unitsOfMeasure.map((u) => (
+                      <option key={u.code} value={u.code}>
+                        {u.code}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const prod = products.find((p) => p.id === newRecipeProdId);
+                      if (!prod || newRecipeQty <= 0) return;
+                      setRecipeItems((prev) => {
+                        const exists = prev.find((x) => x.ingredientProductId === prod.id);
+                        if (exists) {
+                          return prev.map((x) =>
+                            x.ingredientProductId === prod.id
+                              ? { ...x, quantity: newRecipeQty, unitOfMeasure: newRecipeUom }
+                              : x
+                          );
+                        }
+                        return [
+                          ...prev,
+                          {
+                            ingredientProductId: prod.id,
+                            ingredientSku: prod.sku,
+                            ingredientName: prod.name,
+                            ingredientBaseUnit: prod.unitOfMeasure || "UND",
+                            ingredientCostPrice: Number(prod.costPrice || 0),
+                            ingredientBasePrice: Number(prod.basePrice || 0),
+                            quantity: newRecipeQty,
+                            unitOfMeasure: newRecipeUom,
+                          },
+                        ];
+                      });
+                      if (productForm.productType !== "kit") {
+                        setProductForm((prev) => ({ ...prev, productType: "kit" }));
+                      }
+                    }}
+                    className="w-full rounded-lg"
+                  >
+                    <Plus className="w-3.5 h-3.5 mr-1" />
+                    Agregar
+                  </Button>
+                </div>
+              </div>
+
+              <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-neutral-50 dark:bg-neutral-900 text-neutral-500">
+                    <tr>
+                      <th className="px-3 py-2">Ingrediente</th>
+                      <th className="px-3 py-2 text-right">Receta</th>
+                      <th className="px-3 py-2 text-right">Descuento en Inventario</th>
+                      <th className="px-3 py-2 text-right">
+                        {compositeCostSource === "SALE_PRICE" ? "Precio Unit." : "Costo Unit."}
+                      </th>
+                      <th className="px-3 py-2 text-right">Costo Est.</th>
+                      <th className="px-3 py-2 text-right">Quitar</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+                    {recipeItems.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-3 py-4 text-center text-neutral-400">
+                          No hay ingredientes en la receta todavía.
+                        </td>
+                      </tr>
+                    ) : (
+                      recipeItems.map((it) => {
+                        const conv = convertUnitQuantity(
+                          it.quantity,
+                          it.unitOfMeasure,
+                          it.ingredientBaseUnit
+                        );
+                        const unitVal =
+                          compositeCostSource === "SALE_PRICE"
+                            ? Number(it.ingredientBasePrice ?? it.ingredientCostPrice ?? 0)
+                            : Number(it.ingredientCostPrice ?? 0);
+                        const estCost = conv * unitVal;
+                        return (
+                          <tr key={it.ingredientProductId}>
+                            <td className="px-3 py-2">
+                              <span className="font-mono text-[11px] text-neutral-500 mr-1.5">
+                                {it.ingredientSku}
+                              </span>
+                              <span className="font-medium">{it.ingredientName}</span>
+                            </td>
+                            <td className="px-3 py-2 text-right font-semibold">
+                              {it.quantity} {it.unitOfMeasure}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-sky-700 dark:text-sky-400">
+                              {conv} {it.ingredientBaseUnit}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-neutral-600 dark:text-neutral-300">
+                              ${unitVal.toFixed(4)} / {it.ingredientBaseUnit}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-semibold">
+                              ${estCost.toFixed(4)}
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRecipeItems((prev) =>
+                                    prev.filter((x) => x.ingredientProductId !== it.ingredientProductId)
+                                  )
+                                }
+                                className="text-neutral-400 hover:text-rose-600"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {recipeItems.length > 0 && (
+                <div className="p-3 bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 rounded-lg grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <span className="text-neutral-500 block">
+                      Regla de Cálculo ({compositeCostSource === "SALE_PRICE" ? "Precio de Venta" : "Costo"}):
+                    </span>
+                    <strong className="font-mono text-sm text-neutral-900 dark:text-neutral-100">
+                      ${compositeRecipeTotalCost.toFixed(4)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-neutral-500 block">Utilidad de Jerarquía:</span>
+                    <strong className="font-mono text-sm text-sky-700 dark:text-sky-400">
+                      {activeHierarchyMargin.toFixed(2)}%
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-neutral-500 block">Precio Base Calculado:</span>
+                    <strong className="font-mono text-sm text-emerald-700 dark:text-emerald-400">
+                      ${productForm.basePrice.toFixed(2)}
+                    </strong>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* PESTAÑA 6: ADICIONALES ASIGNADOS */}
+          {productTab === "addons" && (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-neutral-600 dark:text-neutral-400">
+                  Selecciona qué adicionales pueden elegirse al vender este producto (con o sin costo extra).
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsAddonsModalOpen(true)}
+                  className="rounded-lg shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1" />
+                  Crear / Editar Adicionales
+                </Button>
+              </div>
+
+              <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg divide-y divide-neutral-200 dark:divide-neutral-800 max-h-72 overflow-y-auto">
+                {allAddons.filter((a) => a.isActive).length === 0 ? (
+                  <div className="p-4 text-center text-xs text-neutral-400">
+                    No hay adicionales activos. Haz clic en "Crear / Editar Adicionales" para registrar uno.
+                  </div>
+                ) : (
+                  allAddons
+                    .filter((a) => a.isActive)
+                    .map((addon) => {
+                      const assigned = assignedAddons.find((x) => x.addonId === addon.id);
+                      const isChecked = Boolean(assigned);
+                      return (
+                        <div
+                          key={addon.id}
+                          className="flex items-center justify-between gap-3 p-3 text-xs hover:bg-neutral-50 dark:hover:bg-neutral-900/40"
+                        >
+                          <label className="flex items-center gap-2.5 cursor-pointer flex-1">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setAssignedAddons((prev) => [
+                                    ...prev,
+                                    {
+                                      addonId: addon.id,
+                                      overridePriceUsd: null,
+                                      isRequired: false,
+                                      maxQuantity: 1,
+                                    },
+                                  ]);
+                                } else {
+                                  setAssignedAddons((prev) =>
+                                    prev.filter((x) => x.addonId !== addon.id)
+                                  );
+                                }
+                              }}
+                              className="rounded"
+                            />
+                            <div>
+                              <div className="font-semibold text-neutral-900 dark:text-neutral-100">
+                                {addon.name}
+                              </div>
+                              <div className="text-[11px] text-neutral-500">
+                                Costo base: {addon.priceUsd > 0 ? `$${addon.priceUsd.toFixed(2)}` : "Sin costo adicional"}
+                                {addon.ingredientName ? ` · Descuenta ${addon.ingredientQuantity} ${addon.ingredientUnitOfMeasure || addon.ingredientBaseUnit} de ${addon.ingredientName}` : ""}
+                              </div>
+                            </div>
+                          </label>
+
+                          {isChecked && (
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] text-neutral-500">Precio p/ este prod. ($):</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                placeholder={String(addon.priceUsd)}
+                                value={assigned?.overridePriceUsd ?? ""}
+                                onChange={(e) => {
+                                  const val = e.target.value === "" ? null : Number(e.target.value);
+                                  setAssignedAddons((prev) =>
+                                    prev.map((x) =>
+                                      x.addonId === addon.id ? { ...x, overridePriceUsd: val } : x
+                                    )
+                                  );
+                                }}
+                                className="w-24 px-2 py-1 text-xs bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-right"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                )}
               </div>
             </div>
           )}
@@ -3316,6 +3835,19 @@ export const ProductCatalog: React.FC = () => {
             ? "Seleccione el Departamento, Grupo o Subgrupo para clasificar este producto"
             : "Localice y filtre rápidamente los productos de una categoría específica"
         }
+      />
+
+      <AddonsManagerModal
+        isOpen={isAddonsModalOpen}
+        onClose={() => setIsAddonsModalOpen(false)}
+        products={products.map((p) => ({
+          id: p.id,
+          sku: p.sku,
+          name: p.name,
+          unitOfMeasure: p.unitOfMeasure || "UND",
+        }))}
+        unitsOfMeasure={unitsOfMeasure}
+        onChanged={fetchAuxiliaryData}
       />
     </div>
   );

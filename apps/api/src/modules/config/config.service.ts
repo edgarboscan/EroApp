@@ -863,7 +863,7 @@ export class ConfigService {
         `SELECT id, company_id, branch_id, allow_credit_sales, require_approval_discount,
                 max_discount_allowed, pos_invoice_mode, sales_invoice_mode, tax_affects_final_price,
                 enforce_credit_limit, require_approval_credit_exceeded, allow_negative_stock,
-                require_approval_negative_stock, retention_period_years
+                require_approval_negative_stock, retention_period_years, composite_cost_source
          FROM business_rules
          WHERE company_id = ? AND (${branchId ? 'branch_id = ? OR branch_id IS NULL' : 'branch_id IS NULL'})
          ORDER BY branch_id DESC
@@ -888,6 +888,7 @@ export class ConfigService {
           allowNegativeStock: Boolean(r.allow_negative_stock !== undefined ? r.allow_negative_stock : 1),
           requireApprovalNegativeStock: Boolean(r.require_approval_negative_stock !== undefined ? r.require_approval_negative_stock : 1),
           retentionPeriodYears: Number(r.retention_period_years),
+          compositeCostSource: (r.composite_cost_source === 'SALE_PRICE' ? 'SALE_PRICE' : 'COST_PRICE') as 'COST_PRICE' | 'SALE_PRICE',
         };
       }
     } catch {
@@ -908,6 +909,7 @@ export class ConfigService {
       allowNegativeStock: true,
       requireApprovalNegativeStock: true,
       retentionPeriodYears: 5,
+      compositeCostSource: 'COST_PRICE' as const,
     };
   }
 
@@ -922,8 +924,8 @@ export class ConfigService {
            id, company_id, branch_id, allow_credit_sales, require_approval_discount,
            max_discount_allowed, pos_invoice_mode, sales_invoice_mode, tax_affects_final_price,
            enforce_credit_limit, require_approval_credit_exceeded, allow_negative_stock,
-           require_approval_negative_stock, retention_period_years
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           require_approval_negative_stock, retention_period_years, composite_cost_source
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            allow_credit_sales = VALUES(allow_credit_sales),
            require_approval_discount = VALUES(require_approval_discount),
@@ -935,7 +937,8 @@ export class ConfigService {
            require_approval_credit_exceeded = VALUES(require_approval_credit_exceeded),
            allow_negative_stock = VALUES(allow_negative_stock),
            require_approval_negative_stock = VALUES(require_approval_negative_stock),
-           retention_period_years = VALUES(retention_period_years)`,
+           retention_period_years = VALUES(retention_period_years),
+           composite_cost_source = VALUES(composite_cost_source)`,
         [
           id,
           companyId,
@@ -951,6 +954,7 @@ export class ConfigService {
           input.allowNegativeStock ? 1 : 0,
           input.requireApprovalNegativeStock ? 1 : 0,
           input.retentionPeriodYears,
+          input.compositeCostSource || 'COST_PRICE',
         ]
       );
     } catch {

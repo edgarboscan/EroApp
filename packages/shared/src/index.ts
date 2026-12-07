@@ -20,5 +20,6 @@ export * from './schemas/accounting';
 export * from './schemas/notifications';
 export * from './lib/fiscal-ve';
 export * from './lib/inventory-costing';
+export * from './lib/unit-conversion';
 export * from './lib/formatters';
 export * from './data/userManualData';

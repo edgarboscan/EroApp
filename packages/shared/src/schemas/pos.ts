@@ -1,14 +1,17 @@
 import { z } from 'zod';
 import { POS_INVOICE_MODES } from '../constants';
+import { selectedAddonItemSchema } from './inventory';
 
 export const posCartItemSchema = z.object({
   productId: z.string().min(1),
   sku: z.string(),
   name: z.string(),
   presentationId: z.string().optional().nullable(),
+  unitOfMeasure: z.string().optional().nullable(),
   multiplier: z.number().positive().default(1),
   quantity: z.number().positive(),
   unitPrice: z.number().min(0),
+  addons: z.array(selectedAddonItemSchema).optional().default([]),
   discountPercent: z.number().min(0).max(100).default(0),
   taxRateId: z.string().min(1).optional().nullable(),
   taxRatePercent: z.number().min(0).default(16.0),

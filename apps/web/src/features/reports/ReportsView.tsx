@@ -52,7 +52,8 @@ type ReportTab =
   | 'bank_reconciliation'
   | 'cash_flow'
   | 'igtf'
-  | 'payment_methods';
+  | 'payment_methods'
+  | 'addons';
 
 const reportSlugMap: Record<string, ReportTab> = {
   sales: 'sales',
@@ -69,6 +70,7 @@ const reportSlugMap: Record<string, ReportTab> = {
   'cash-flow': 'cash_flow',
   igtf: 'igtf',
   'payment-methods': 'payment_methods',
+  addons: 'addons',
 };
 
 const reportActionMap: Record<ReportTab, string> = {
@@ -86,6 +88,7 @@ const reportActionMap: Record<ReportTab, string> = {
   cash_flow: 'cash_flow',
   igtf: 'sales',
   payment_methods: 'sales',
+  addons: 'sales',
 };
 
 const tabToSlugMap: Record<ReportTab, string> = {
@@ -103,6 +106,7 @@ const tabToSlugMap: Record<ReportTab, string> = {
   cash_flow: 'cash-flow',
   igtf: 'igtf',
   payment_methods: 'payment-methods',
+  addons: 'addons',
 };
 
 const reportMeta: Record<ReportTab, { title: string; category: string; subtitle: string; icon: React.ComponentType<{ className?: string }> }> = {
@@ -190,6 +194,12 @@ const reportMeta: Record<ReportTab, { title: string; category: string; subtitle:
     subtitle: 'Auditoría cronológica y discriminada de ingresos, egresos y cobranzas por cada medio de pago',
     icon: CreditCard,
   },
+  addons: {
+    title: 'Reporte de Adicionales Facturados',
+    category: 'Restaurante & Ventas',
+    subtitle: 'Consolidado de adicionales vendidos, ingresos generados y consumo de ingredientes en inventario',
+    icon: Layers,
+  },
 };
 
 const formatSafeDateTime = (val?: string | null) => {
@@ -229,6 +239,7 @@ export const ReportsView: React.FC = () => {
     'cash_flow',
     'igtf',
     'payment_methods',
+    'addons',
   ];
 
   const allowedTabs = allTabs.filter(
@@ -274,6 +285,7 @@ export const ReportsView: React.FC = () => {
   const [cashFlowData, setCashFlowData] = useState<any>(null);
   const [igtfData, setIgtfData] = useState<any>(null);
   const [paymentMethodsData, setPaymentMethodsData] = useState<any>(null);
+  const [addonsData, setAddonsData] = useState<any>(null);
 
   // Filtros adicionales para IGTF y Medios de Pago
   const [selectedOrigin, setSelectedOrigin] = useState<string>('ALL');
@@ -448,6 +460,14 @@ export const ReportsView: React.FC = () => {
           const json = await res.json();
           if (json.success && json.data) setPaymentMethodsData(json.data);
         }
+      } else if (activeTab === 'addons') {
+        const searchParam = searchTerm.trim() ? `&search=${encodeURIComponent(searchTerm.trim())}` : '';
+        const url = `/api/reports/addons?startDate=${startDate}&endDate=${endDate}${branchParam}${searchParam}`;
+        const res = await fetch(url, { headers });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success && json.data) setAddonsData(json.data);
+        }
       }
     } catch {
       toast.error('Error al consultar datos del reporte');
@@ -500,6 +520,9 @@ export const ReportsView: React.FC = () => {
         const flowParam = selectedFlowType !== 'ALL' ? `&flowType=${selectedFlowType}` : '';
         const searchParam = searchTerm.trim() ? `&search=${encodeURIComponent(searchTerm.trim())}` : '';
         endpoint = `/api/reports/payment-methods?startDate=${startDate}&endDate=${endDate}${branchParam}${methodParam}${originParam}${flowParam}${searchParam}&export=${format}`;
+      } else if (activeTab === 'addons') {
+        const searchParam = searchTerm.trim() ? `&search=${encodeURIComponent(searchTerm.trim())}` : '';
+        endpoint = `/api/reports/addons?startDate=${startDate}&endDate=${endDate}${branchParam}${searchParam}&export=${format}`;
       }
 
       if (!endpoint) return;
@@ -568,6 +591,9 @@ export const ReportsView: React.FC = () => {
       const flowParam = selectedFlowType !== 'ALL' ? `&flowType=${selectedFlowType}` : '';
       const searchParam = searchTerm.trim() ? `&search=${encodeURIComponent(searchTerm.trim())}` : '';
       endpoint = `/api/reports/payment-methods?startDate=${startDate}&endDate=${endDate}${branchParam}${methodParam}${originParam}${flowParam}${searchParam}&format=pdf`;
+    } else if (activeTab === 'addons') {
+      const searchParam = searchTerm.trim() ? `&search=${encodeURIComponent(searchTerm.trim())}` : '';
+      endpoint = `/api/reports/addons?startDate=${startDate}&endDate=${endDate}${branchParam}${searchParam}&format=pdf`;
     }
     return endpoint;
   };
@@ -602,6 +628,8 @@ export const ReportsView: React.FC = () => {
         return 'Reporte_Fiscal_IGTF_3Pct';
       case 'payment_methods':
         return 'Reporte_Discriminado_Medios_Pago';
+      case 'addons':
+        return 'Reporte_Adicionales';
       default:
         return 'Reporte';
     }
@@ -3788,6 +3816,130 @@ export const ReportsView: React.FC = () => {
                         <td colSpan={2} className="py-2.5 px-3"></td>
                       </tr>
                     </tfoot>
+                  </table>
+                </div>
+              </Card>
+            </div>
+          )}
+
+          {activeTab === 'addons' && addonsData && (
+            <div className="space-y-6">
+              {/* KPIs */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <Card className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800">
+                  <span className="text-[11px] font-semibold text-neutral-500 uppercase">Selecciones Totales</span>
+                  <p className="text-2xl font-bold font-mono text-neutral-900 dark:text-neutral-100 mt-1">
+                    {addonsData.summary?.totalSelections || 0}
+                  </p>
+                </Card>
+                <Card className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800">
+                  <span className="text-[11px] font-semibold text-neutral-500 uppercase">Unidades Vendidas</span>
+                  <p className="text-2xl font-bold font-mono text-sky-600 dark:text-sky-400 mt-1">
+                    {formatNumber(addonsData.summary?.totalAddonQuantity || 0)}
+                  </p>
+                </Card>
+                <Card className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800">
+                  <span className="text-[11px] font-semibold text-neutral-500 uppercase">Ingresos Adicionales ($)</span>
+                  <p className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+                    {formatMoneyUSD(addonsData.summary?.totalRevenueUsd || 0)}
+                  </p>
+                </Card>
+                <Card className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800">
+                  <span className="text-[11px] font-semibold text-neutral-500 uppercase">Adicional Más Vendido</span>
+                  <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mt-2 truncate">
+                    {addonsData.summary?.topAddonName || 'N/A'}
+                  </p>
+                </Card>
+              </div>
+
+              {/* Resumen por Adicional */}
+              <Card className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800">
+                <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mb-3">
+                  Consolidado por Adicional &amp; Consumo de Inventario
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-b border-neutral-200 dark:border-neutral-800">
+                      <tr>
+                        <th className="py-2 px-3">Adicional</th>
+                        <th className="py-2 px-3 text-right">Veces Elegido</th>
+                        <th className="py-2 px-3 text-right">Unidades Vendidas</th>
+                        <th className="py-2 px-3 text-right">Ingresos ($)</th>
+                        <th className="py-2 px-3">Ingrediente Descontado</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+                      {(addonsData.byAddon || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-6 text-center text-neutral-400">
+                            No se han facturado adicionales en el período seleccionado.
+                          </td>
+                        </tr>
+                      ) : (
+                        addonsData.byAddon.map((row: any, idx: number) => (
+                          <tr key={idx} className="hover:bg-neutral-50 dark:hover:bg-neutral-900/40">
+                            <td className="py-2 px-3 font-semibold text-neutral-900 dark:text-neutral-100">
+                              {row.addonName}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono">{row.timesSelected}</td>
+                            <td className="py-2 px-3 text-right font-mono">{row.totalQuantitySold}</td>
+                            <td className="py-2 px-3 text-right font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                              {formatMoneyUSD(row.totalRevenueUsd)}
+                            </td>
+                            <td className="py-2 px-3 text-neutral-600 dark:text-neutral-300">
+                              {row.ingredientName
+                                ? `${row.totalIngredientDeducted} ${row.ingredientUnit || ''} de ${row.ingredientName}`
+                                : 'Sin consumo físico'}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+
+              {/* Detalle por Factura y Producto */}
+              <Card className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800">
+                <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mb-3">
+                  Detalle Cronológico de Adicionales Facturados
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-b border-neutral-200 dark:border-neutral-800">
+                      <tr>
+                        <th className="py-2 px-3">Fecha</th>
+                        <th className="py-2 px-3">Factura</th>
+                        <th className="py-2 px-3">Producto Vendido</th>
+                        <th className="py-2 px-3">Adicional</th>
+                        <th className="py-2 px-3 text-right">Cant.</th>
+                        <th className="py-2 px-3 text-right">Precio Unit. ($)</th>
+                        <th className="py-2 px-3 text-right">Total ($)</th>
+                        <th className="py-2 px-3">Consumo Inventario</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+                      {(addonsData.details || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-6 text-center text-neutral-400">
+                            Sin registros de adicionales facturados.
+                          </td>
+                        </tr>
+                      ) : (
+                        addonsData.details.map((d: any, idx: number) => (
+                          <tr key={idx} className="hover:bg-neutral-50 dark:hover:bg-neutral-900/40">
+                            <td className="py-2 px-3 font-mono">{d.date}</td>
+                            <td className="py-2 px-3 font-mono font-semibold">{d.invoiceNumber}</td>
+                            <td className="py-2 px-3">{d.soldProductName}</td>
+                            <td className="py-2 px-3 font-semibold text-sky-700 dark:text-sky-400">{d.addonName}</td>
+                            <td className="py-2 px-3 text-right font-mono">{d.addonQuantity}</td>
+                            <td className="py-2 px-3 text-right font-mono">{formatMoneyUSD(d.unitPriceUsd)}</td>
+                            <td className="py-2 px-3 text-right font-mono font-semibold">{formatMoneyUSD(d.totalUsd)}</td>
+                            <td className="py-2 px-3 text-neutral-600 dark:text-neutral-300">{d.ingredientDeductedDesc}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
                   </table>
                 </div>
               </Card>

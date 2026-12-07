@@ -376,20 +376,31 @@ export class PurchasesService {
         totalCost += Number((item.quantityReceived * item.unitCost).toFixed(4));
       }
 
-      let effectiveWarehouseId = input.warehouseId;
+      // Regla de negocio: Las compras siempre afectan el depósito establecido para compras (is_default_purchases = 1)
+      const [purchaseWh]: any = await conn.query(
+        `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 AND is_default_purchases = 1 LIMIT 1`,
+        [effectiveBranchId]
+      );
+      let effectiveWarehouseId: string | undefined = purchaseWh[0]?.id;
+      if (!effectiveWarehouseId) {
+        const [compPurchaseWh]: any = await conn.query(
+          `SELECT w.id FROM warehouses w
+           INNER JOIN branches b ON w.branch_id = b.id
+           WHERE b.company_id = ? AND w.is_active = 1 AND w.is_default_purchases = 1
+           LIMIT 1`,
+          [companyId]
+        );
+        effectiveWarehouseId = compPurchaseWh[0]?.id;
+      }
+      if (!effectiveWarehouseId) {
+        effectiveWarehouseId = input.warehouseId ?? undefined;
+      }
       if (!effectiveWarehouseId) {
         const [defWh]: any = await conn.query(
-          `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 ORDER BY is_default_purchases DESC, is_default DESC LIMIT 1`,
+          `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 ORDER BY is_default DESC LIMIT 1`,
           [effectiveBranchId]
         );
         effectiveWarehouseId = defWh[0]?.id;
-      }
-      if (!effectiveWarehouseId) {
-        const [anyWh]: any = await conn.query(
-          `SELECT id FROM warehouses WHERE company_id = ? AND is_active = 1 LIMIT 1`,
-          [companyId]
-        );
-        effectiveWarehouseId = anyWh[0]?.id;
       }
       if (!effectiveWarehouseId) {
         throw new Error('No se encontró un almacén activo para registrar el ingreso de mercancía');

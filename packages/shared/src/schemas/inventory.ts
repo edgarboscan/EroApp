@@ -342,6 +342,7 @@ export const createInventoryTransferSchema = z.object({
   shippingGuideNumber: z.string().max(50).optional().nullable(),
   estimatedArrivalAt: z.string().optional().nullable(),
   freightCost: z.coerce.number().min(0).default(0),
+  sourceRequestId: optionalEntityId,
   notes: z.string().max(500).optional().nullable(),
   items: z.array(inventoryTransferItemSchema).min(1, 'Debe incluir al menos un producto en el traslado'),
 }).refine((data) => data.originWarehouseId !== data.destinationWarehouseId, {
@@ -350,6 +351,28 @@ export const createInventoryTransferSchema = z.object({
 });
 
 export type CreateInventoryTransferInput = z.infer<typeof createInventoryTransferSchema>;
+
+export const transferRequestItemSchema = z.object({
+  productId: entityId('ID de producto requerido'),
+  quantityRequested: z.coerce.number().positive('La cantidad solicitada debe ser mayor a 0'),
+  notes: z.string().max(255).optional().nullable(),
+});
+
+export const createTransferRequestSchema = z.object({
+  originBranchId: entityId('ID de sucursal origen requerido'),
+  originWarehouseId: entityId('ID de depósito origen requerido'),
+  destinationBranchId: entityId('ID de sucursal destino requerido'),
+  destinationWarehouseId: entityId('ID de depósito destino requerido'),
+  requestType: z.enum(['INTERNAL_WAREHOUSE', 'BRANCH_TRANSFER']).optional(),
+  priority: z.enum(['NORMAL', 'HIGH', 'URGENT']).default('NORMAL'),
+  notes: z.string().max(500).optional().nullable(),
+  items: z.array(transferRequestItemSchema).min(1, 'Debe incluir al menos un producto en la solicitud'),
+}).refine((data) => data.originWarehouseId !== data.destinationWarehouseId, {
+  message: 'El depósito origen y destino no pueden ser iguales',
+  path: ['destinationWarehouseId'],
+});
+
+export type CreateTransferRequestInput = z.infer<typeof createTransferRequestSchema>;
 
 export const receiveInventoryTransferSchema = z.object({
   transferId: entityId('ID de traslado requerido'),
@@ -453,3 +476,58 @@ export const kardexFilterSchema = z.object({
 });
 
 export type KardexFilterInput = z.infer<typeof kardexFilterSchema>;
+
+// ==========================================
+// Productos Compuestos (Recetas) & Adicionales
+// ==========================================
+export const productRecipeItemSchema = z.object({
+  ingredientProductId: entityId(),
+  quantity: z.coerce.number().positive('La cantidad del ingrediente debe ser mayor a 0'),
+  unitOfMeasure: z.string().min(1).max(20).default('UND'),
+  notes: z.string().max(255).optional().nullable(),
+  sortOrder: z.coerce.number().int().min(0).optional().default(0),
+});
+
+export const saveProductRecipeSchema = z.object({
+  items: z.array(productRecipeItemSchema),
+});
+
+export type ProductRecipeItemInput = z.infer<typeof productRecipeItemSchema>;
+export type SaveProductRecipeInput = z.infer<typeof saveProductRecipeSchema>;
+
+export const productAddonSchema = z.object({
+  name: z.string().min(1, 'El nombre del adicional es requerido').max(120),
+  description: z.string().max(255).optional().nullable(),
+  priceUsd: z.coerce.number().min(0, 'El precio no puede ser negativo').default(0),
+  currency: z.enum(['USD', 'VES']).default('USD'),
+  ingredientProductId: optionalEntityId,
+  ingredientQuantity: z.coerce.number().positive().optional().nullable(),
+  ingredientUnitOfMeasure: z.string().max(20).optional().nullable(),
+  isActive: z.boolean().default(true),
+});
+
+export const updateProductAddonSchema = productAddonSchema.partial();
+
+export const assignProductAddonsSchema = z.object({
+  addons: z.array(
+    z.object({
+      addonId: entityId(),
+      overridePriceUsd: z.coerce.number().min(0).optional().nullable(),
+      isRequired: z.boolean().optional().default(false),
+      maxQuantity: z.coerce.number().int().min(1).optional().default(1),
+      sortOrder: z.coerce.number().int().min(0).optional().default(0),
+    })
+  ),
+});
+
+export const selectedAddonItemSchema = z.object({
+  addonId: z.string().min(1),
+  name: z.string().min(1).max(120),
+  priceUsd: z.coerce.number().min(0).default(0),
+  quantity: z.coerce.number().int().min(1).default(1),
+});
+
+export type ProductAddonInput = z.infer<typeof productAddonSchema>;
+export type UpdateProductAddonInput = z.infer<typeof updateProductAddonSchema>;
+export type AssignProductAddonsInput = z.infer<typeof assignProductAddonsSchema>;
+export type SelectedAddonItem = z.infer<typeof selectedAddonItemSchema>;

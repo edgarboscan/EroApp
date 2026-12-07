@@ -28,6 +28,12 @@ export interface FiscalInvoiceTicketData {
     discountPercent?: number;
     discountAmount?: number;
     total: number;
+    addons?: Array<{
+      addonId: string;
+      name: string;
+      priceUsd: number;
+      quantity: number;
+    }>;
   }>;
   baseExempt: number;
   baseTaxable: number;
@@ -476,6 +482,16 @@ export const FiscalInvoiceModal: React.FC<FiscalInvoiceModalProps> = ({
                     <div className="flex justify-between items-start text-[10px]">
                       <div className="w-1/2 truncate pr-1">
                         <div className="truncate font-medium text-neutral-900 dark:text-neutral-100">{item.name}</div>
+                        {item.addons && item.addons.length > 0 && (
+                          <div className="space-y-0.5 pl-1.5 mt-0.5 border-l border-neutral-300 dark:border-neutral-700">
+                            {item.addons.map((ad, adIdx) => (
+                              <div key={adIdx} className="text-[9px] text-neutral-600 dark:text-neutral-400 truncate">
+                                + {ad.quantity > 1 ? `${ad.quantity}x ` : ''}{ad.name}{' '}
+                                ({ad.priceUsd > 0 ? `+${formatMoneyUSD(ad.priceUsd * ad.quantity)}` : 'Sin costo'})
+                              </div>
+                            ))}
+                          </div>
+                        )}
                         <div className="text-[9px] text-neutral-500 dark:text-neutral-400">
                           Alícuota: {item.taxRate > 0 ? `${item.taxRate}%` : '(E)'}
                         </div>

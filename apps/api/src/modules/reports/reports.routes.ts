@@ -1209,4 +1209,69 @@ reportsRouter.get('/user-manual/pdf', authenticate, async (c) => {
   }
 });
 
+// GET /api/reports/addons - Reporte de Adicionales facturados y consumo de inventario
+reportsRouter.get('/addons', authenticate, authorize('reports', 'sales'), async (c) => {
+  const user = c.get('user');
+  const startDate = c.req.query('startDate');
+  const endDate = c.req.query('endDate');
+  const branchId = c.req.query('branchId');
+  const search = c.req.query('search');
+  const exportFormat = c.req.query('export');
+  const format = c.req.query('format');
+
+  try {
+    const data = await ReportsService.getAddonsReport(user.companyId, {
+      startDate,
+      endDate,
+      branchId,
+      search,
+    });
+
+    if (exportFormat === 'xlsx' || exportFormat === 'csv' || format === 'excel') {
+      const flatRows = data.details.map((d: any) => ({
+        'Fecha': d.date,
+        'Factura': d.invoiceNumber,
+        'Sucursal': d.branchName,
+        'SKU Producto': d.soldProductSku,
+        'Producto Vendido': d.soldProductName,
+        'Cant. Producto': d.itemQuantity,
+        'Adicional': d.addonName,
+        'Cant. Adicional': d.addonQuantity,
+        'Precio Unit. ($)': d.unitPriceUsd,
+        'Total Adicional ($)': d.totalUsd,
+        'Consumo Inventario': d.ingredientDeductedDesc,
+      }));
+      const buffer = ReportsService.exportToExcel(flatRows, 'Adicionales');
+      c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      c.header('Content-Disposition', 'attachment; filename="reporte_adicionales.xlsx"');
+      return c.body(new Uint8Array(buffer));
+    }
+
+    if (format === 'pdf') {
+      const pdfRows = data.details.map((d: any) => [
+        d.date,
+        d.invoiceNumber,
+        d.soldProductName,
+        d.addonName,
+        String(d.addonQuantity),
+        `$${Number(d.unitPriceUsd).toFixed(2)}`,
+        `$${Number(d.totalUsd).toFixed(2)}`,
+        d.ingredientDeductedDesc,
+      ]);
+      const buffer = ReportsService.exportToPDF(
+        'Reporte de Adicionales Facturados',
+        ['Fecha', 'Factura', 'Producto Vendido', 'Adicional', 'Cant.', 'Precio ($)', 'Total ($)', 'Consumo Inv.'],
+        pdfRows
+      );
+      c.header('Content-Type', 'application/pdf');
+      c.header('Content-Disposition', 'inline; filename="reporte_adicionales.pdf"');
+      return c.body(new Uint8Array(buffer));
+    }
+
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { message: error.message } }, 500);
+  }
+});
+
 

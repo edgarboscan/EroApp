@@ -50,6 +50,12 @@ export const RestaurantTicketModal: React.FC<RestaurantTicketModalProps> = ({
     const items = order.items || [];
     items.forEach((item) => {
       text += `${item.quantity}x ${item.product_name} - ${formatMoneyUSD(item.subtotal_usd || (item.unit_price_usd * item.quantity))}\n`;
+      if (Array.isArray(item.addons) && item.addons.length > 0) {
+        item.addons.forEach((ad) => {
+          const costStr = Number(ad.priceUsd) > 0 ? `+${formatMoneyUSD(Number(ad.priceUsd) * Number(ad.quantity))}` : 'Sin costo';
+          text += `   + ${ad.quantity > 1 ? `${ad.quantity}x ` : ''}${ad.name} (${costStr})\n`;
+        });
+      }
       if (item.notes) text += `   Nota: ${item.notes}\n`;
     });
 
@@ -230,6 +236,16 @@ export const RestaurantTicketModal: React.FC<RestaurantTicketModalProps> = ({
                         </span>
                       )}
                     </div>
+                    {Array.isArray(item.addons) && item.addons.length > 0 && (
+                      <div className="pl-4 space-y-0.5">
+                        {item.addons.map((ad, adIdx) => (
+                          <div key={adIdx} className="text-[10px] text-sky-700 dark:text-sky-400">
+                            + {ad.quantity > 1 ? `${ad.quantity}x ` : ''}{ad.name}{' '}
+                            ({Number(ad.priceUsd) > 0 ? `+${formatMoneyUSD(Number(ad.priceUsd) * Number(ad.quantity))}` : 'Sin costo'})
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {item.notes && (
                       <div className="text-[10px] text-amber-700 dark:text-amber-400 pl-4 italic">
                         ↳ Obs: {item.notes}

@@ -24,7 +24,13 @@ import {
   CreateInventoryAdjustmentInput,
   CreateInventoryTransferInput,
   ReceiveInventoryTransferInput,
+  CreateTransferRequestInput,
   KardexFilterInput,
+  SaveProductRecipeInput,
+  ProductAddonInput,
+  UpdateProductAddonInput,
+  AssignProductAddonsInput,
+  convertUnitQuantity,
   calculateWeightedAverageCost,
   determineStockStatus,
   calculateSuggestedReorderQuantity,
@@ -514,17 +520,40 @@ export class InventoryService {
 
     const productIds = rows.map((r: any) => r.id);
     const presentationsMap: Record<string, any[]> = {};
+    const addonsMap: Record<string, any[]> = {};
+    const recipeCountMap: Record<string, number> = {};
 
     if (productIds.length > 0) {
-      const presRows = await query<any>(
-        `SELECT product_id, id, presentation_id as presentationId, name, sku, barcode, unit_of_measure as unitOfMeasure,
-                multiplier, cost_price as costPrice, base_price as basePrice, currency, is_default as isDefault,
-                requires_authorization as requiresAuthorization, is_active as isActive
-         FROM product_presentations
-         WHERE product_id IN (${productIds.map(() => '?').join(',')}) AND is_active = 1
-         ORDER BY is_default DESC, multiplier ASC`,
-        productIds
-      );
+      const placeholders = productIds.map(() => '?').join(',');
+      const [presRows, addonRows, recipeCountRows] = await Promise.all([
+        query<any>(
+          `SELECT product_id, id, presentation_id as presentationId, name, sku, barcode, unit_of_measure as unitOfMeasure,
+                  multiplier, cost_price as costPrice, base_price as basePrice, currency, is_default as isDefault,
+                  requires_authorization as requiresAuthorization, is_active as isActive
+           FROM product_presentations
+           WHERE product_id IN (${placeholders}) AND is_active = 1
+           ORDER BY is_default DESC, multiplier ASC`,
+          productIds
+        ),
+        query<any>(
+          `SELECT paa.product_id as productId, paa.addon_id as addonId,
+                  paa.override_price_usd as overridePriceUsd, paa.is_required as isRequired,
+                  paa.max_quantity as maxQuantity, paa.sort_order as sortOrder,
+                  a.name, a.description, a.price_usd as basePriceUsd, a.currency
+           FROM product_addon_assignments paa
+           INNER JOIN product_addons a ON a.id = paa.addon_id
+           WHERE paa.product_id IN (${placeholders}) AND a.is_active = 1
+           ORDER BY paa.sort_order ASC, a.name ASC`,
+          productIds
+        ),
+        query<any>(
+          `SELECT parent_product_id as parentProductId, COUNT(*) as cnt
+           FROM product_recipes
+           WHERE parent_product_id IN (${placeholders})
+           GROUP BY parent_product_id`,
+          productIds
+        ),
+      ]);
 
       for (const pres of presRows) {
         if (!presentationsMap[pres.product_id]) {
@@ -545,6 +574,25 @@ export class InventoryService {
           requiresAuthorization: Boolean(pres.requiresAuthorization),
           isActive: Boolean(pres.isActive),
         });
+      }
+
+      for (const ad of addonRows) {
+        if (!addonsMap[ad.productId]) {
+          addonsMap[ad.productId] = [];
+        }
+        addonsMap[ad.productId].push({
+          addonId: ad.addonId,
+          name: ad.name,
+          description: ad.description,
+          priceUsd: Number(ad.overridePriceUsd !== null ? ad.overridePriceUsd : ad.basePriceUsd || 0),
+          currency: ad.currency || 'USD',
+          isRequired: Boolean(ad.isRequired !== 0 && ad.isRequired !== false),
+          maxQuantity: Number(ad.maxQuantity || 1),
+        });
+      }
+
+      for (const rc of recipeCountRows) {
+        recipeCountMap[rc.parentProductId] = Number(rc.cnt || 0);
       }
     }
 
@@ -570,6 +618,8 @@ export class InventoryService {
       isActive: Boolean(r.isActive),
       tracksInventory: Boolean(r.tracksInventory !== 0 && r.tracksInventory !== false),
       presentations: presentationsMap[r.id] || [],
+      addons: addonsMap[r.id] || [],
+      recipeCount: recipeCountMap[r.id] || 0,
     }));
   }
 
@@ -1970,6 +2020,16 @@ export class InventoryService {
         );
       }
 
+      // Si proviene de una solicitud de transferencia/traslado, marcarla como CONVERTED
+      if (data.sourceRequestId) {
+        await conn.query(
+          `UPDATE inventory_transfer_requests
+           SET status = 'CONVERTED', converted_transfer_id = ?, updated_at = CURRENT_TIMESTAMP()
+           WHERE id = ? AND company_id = ? AND status IN ('PENDING', 'APPROVED')`,
+          [transferId, data.sourceRequestId, companyId]
+        );
+      }
+
       return {
         id: transferId,
         transferNumber,
@@ -2496,5 +2556,429 @@ export class InventoryService {
         notes: i.notes || undefined,
       })),
     };
+  }
+
+  // ==========================================
+  // SOLICITUDES DE TRASLADO Y TRANSFERENCIA
+  // ==========================================
+
+  static async getTransferRequests(
+    companyId: string,
+    filters: { status?: string; requestType?: string } = {}
+  ) {
+    const params: any[] = [companyId];
+    let where = `WHERE r.company_id = ?`;
+
+    if (filters.status && filters.status !== 'ALL') {
+      where += ` AND r.status = ?`;
+      params.push(filters.status);
+    }
+    if (filters.requestType && filters.requestType !== 'ALL') {
+      where += ` AND r.request_type = ?`;
+      params.push(filters.requestType);
+    }
+
+    const rows = await query<any>(
+      `SELECT r.id, r.request_number as requestNumber, r.request_type as requestType,
+              r.origin_branch_id as originBranchId, ob.name as originBranchName,
+              r.origin_warehouse_id as originWarehouseId, ow.name as originWarehouseName,
+              r.destination_branch_id as destinationBranchId, db.name as destinationBranchName,
+              r.destination_warehouse_id as destinationWarehouseId, dw.name as destinationWarehouseName,
+              r.priority, r.status, r.converted_transfer_id as convertedTransferId,
+              t.transfer_number as convertedTransferNumber,
+              r.notes, r.created_at as createdAt, u.full_name as requestedByName
+       FROM inventory_transfer_requests r
+       INNER JOIN branches ob ON r.origin_branch_id = ob.id
+       INNER JOIN warehouses ow ON r.origin_warehouse_id = ow.id
+       INNER JOIN branches db ON r.destination_branch_id = db.id
+       INNER JOIN warehouses dw ON r.destination_warehouse_id = dw.id
+       INNER JOIN users u ON r.requested_by_user_id = u.id
+       LEFT JOIN inventory_transfers t ON r.converted_transfer_id = t.id
+       ${where}
+       ORDER BY r.created_at DESC
+       LIMIT 150`,
+      params
+    );
+
+    if (rows.length === 0) return [];
+
+    const reqIds = rows.map((r: any) => r.id);
+    const placeholders = reqIds.map(() => '?').join(',');
+    const itemRows = await query<any>(
+      `SELECT ri.id, ri.request_id as requestId, ri.product_id as productId,
+              p.sku as productSku, p.name as productName, p.unit_of_measure as unitOfMeasure,
+              ri.quantity_requested as quantityRequested, ri.notes,
+              COALESCE(ps.current_stock, 0) as originAvailableStock
+       FROM inventory_transfer_request_items ri
+       INNER JOIN inventory_transfer_requests r ON ri.request_id = r.id
+       INNER JOIN products p ON ri.product_id = p.id
+       LEFT JOIN product_stocks ps ON ps.product_id = ri.product_id AND ps.warehouse_id = r.origin_warehouse_id
+       WHERE ri.request_id IN (${placeholders})`,
+      reqIds
+    );
+
+    const itemsByReq = new Map<string, any[]>();
+    for (const item of itemRows) {
+      const list = itemsByReq.get(item.requestId) || [];
+      list.push({
+        ...item,
+        quantityRequested: Number(item.quantityRequested),
+        originAvailableStock: Number(item.originAvailableStock || 0),
+      });
+      itemsByReq.set(item.requestId, list);
+    }
+
+    return rows.map((r: any) => ({
+      ...r,
+      items: itemsByReq.get(r.id) || [],
+    }));
+  }
+
+  static async createTransferRequest(
+    companyId: string,
+    userId: string,
+    data: CreateTransferRequestInput
+  ) {
+    if (data.originWarehouseId === data.destinationWarehouseId) {
+      throw new Error('El depósito origen y el depósito destino no pueden ser iguales');
+    }
+
+    return await withTransaction(async (conn) => {
+      const isInternal = data.originBranchId === data.destinationBranchId;
+      const requestType = data.requestType || (isInternal ? 'INTERNAL_WAREHOUSE' : 'BRANCH_TRANSFER');
+      const prefix = requestType === 'INTERNAL_WAREHOUSE' ? 'SOL-DEP' : 'SOL-SUC';
+
+      const [countRows]: any = await conn.query(
+        `SELECT COUNT(id) as cnt FROM inventory_transfer_requests WHERE company_id = ? AND request_number LIKE CONCAT(?, '%')`,
+        [companyId, prefix]
+      );
+      const nextNum = Number(countRows[0]?.cnt || 0) + 1;
+      const requestNumber = `${prefix}-${String(nextNum).padStart(4, '0')}`;
+      const requestId = crypto.randomUUID();
+
+      await conn.query(
+        `INSERT INTO inventory_transfer_requests (
+          id, company_id, request_number, request_type,
+          origin_branch_id, origin_warehouse_id,
+          destination_branch_id, destination_warehouse_id,
+          requested_by_user_id, priority, status, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
+        [
+          requestId,
+          companyId,
+          requestNumber,
+          requestType,
+          data.originBranchId,
+          data.originWarehouseId,
+          data.destinationBranchId,
+          data.destinationWarehouseId,
+          userId,
+          data.priority,
+          data.notes || null,
+        ]
+      );
+
+      for (const item of data.items) {
+        await conn.query(
+          `INSERT INTO inventory_transfer_request_items (id, request_id, product_id, quantity_requested, notes)
+           VALUES (?, ?, ?, ?, ?)`,
+          [crypto.randomUUID(), requestId, item.productId, item.quantityRequested, item.notes || null]
+        );
+      }
+
+      return { id: requestId, requestNumber, requestType, status: 'PENDING' };
+    });
+  }
+
+  static async cancelTransferRequest(companyId: string, requestId: string) {
+    const rows = await query<any>(
+      `SELECT id, status FROM inventory_transfer_requests WHERE id = ? AND company_id = ?`,
+      [requestId, companyId]
+    );
+    if (rows.length === 0) throw new Error('Solicitud no encontrada');
+    if (rows[0].status !== 'PENDING' && rows[0].status !== 'APPROVED') {
+      throw new Error('Solo se pueden anular solicitudes pendientes');
+    }
+
+    await query(
+      `UPDATE inventory_transfer_requests SET status = 'CANCELLED' WHERE id = ? AND company_id = ?`,
+      [requestId, companyId]
+    );
+    return { id: requestId, status: 'CANCELLED' };
+  }
+
+  // ==========================================
+  // PRODUCTOS COMPUESTOS (RECETAS) & ADICIONALES
+  // ==========================================
+  static async getProductRecipe(companyId: string, parentProductId: string) {
+    const rows = await query<any>(
+      `SELECT pr.id, pr.parent_product_id as parentProductId, pr.ingredient_product_id as ingredientProductId,
+              pr.quantity, pr.unit_of_measure as unitOfMeasure, pr.notes, pr.sort_order as sortOrder,
+              ing.sku as ingredientSku, ing.name as ingredientName,
+              ing.unit_of_measure as ingredientBaseUnit, ing.cost_price as ingredientCostPrice,
+              ing.base_price as ingredientBasePrice
+       FROM product_recipes pr
+       INNER JOIN products ing ON ing.id = pr.ingredient_product_id
+       WHERE pr.company_id = ? AND pr.parent_product_id = ?
+       ORDER BY pr.sort_order ASC, ing.name ASC`,
+      [companyId, parentProductId]
+    );
+
+    return rows.map((r: any) => {
+      const qty = Number(r.quantity);
+      const convertedQty = convertUnitQuantity(qty, r.unitOfMeasure, r.ingredientBaseUnit);
+      const unitCost = Number(r.ingredientCostPrice || 0);
+      const unitSale = Number(r.ingredientBasePrice || 0);
+      return {
+        ...r,
+        quantity: qty,
+        ingredientCostPrice: unitCost,
+        ingredientBasePrice: unitSale,
+        convertedQuantity: convertedQty,
+        lineCostUsd: Number((convertedQty * unitCost).toFixed(4)),
+        lineSaleUsd: Number((convertedQty * unitSale).toFixed(4)),
+      };
+    });
+  }
+
+  static async saveProductRecipe(companyId: string, parentProductId: string, input: SaveProductRecipeInput) {
+    const businessRules = await ConfigService.getBusinessRules(companyId);
+    const costSource = businessRules.compositeCostSource || 'COST_PRICE';
+
+    return withTransaction(async (conn) => {
+      const [prodRows]: any = await conn.query(
+        `SELECT p.id, p.product_type, p.base_price,
+                COALESCE(p.profit_margin, sg.profit_margin, g.profit_margin, d.profit_margin, 0) as hierarchy_margin
+         FROM products p
+         LEFT JOIN departments d ON p.department_id = d.id
+         LEFT JOIN \`groups\` g ON p.group_id = g.id
+         LEFT JOIN subgroups sg ON p.subgroup_id = sg.id
+         WHERE p.id = ? AND p.company_id = ?`,
+        [parentProductId, companyId]
+      );
+      if (prodRows.length === 0) {
+        throw new Error('Producto compuesto no encontrado');
+      }
+
+      for (const item of input.items) {
+        if (item.ingredientProductId === parentProductId) {
+          throw new Error('Un producto compuesto no puede incluirse a sí mismo como ingrediente');
+        }
+      }
+
+      await conn.query(
+        `DELETE FROM product_recipes WHERE company_id = ? AND parent_product_id = ?`,
+        [companyId, parentProductId]
+      );
+
+      let totalRecipeCost = 0;
+      for (let idx = 0; idx < input.items.length; idx++) {
+        const item = input.items[idx];
+        await conn.query(
+          `INSERT INTO product_recipes (
+            id, company_id, parent_product_id, ingredient_product_id, quantity, unit_of_measure, notes, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            crypto.randomUUID(),
+            companyId,
+            parentProductId,
+            item.ingredientProductId,
+            item.quantity,
+            item.unitOfMeasure.trim().toUpperCase(),
+            item.notes || null,
+            item.sortOrder ?? idx,
+          ]
+        );
+
+        const [ingRows]: any = await conn.query(
+          `SELECT unit_of_measure, cost_price, base_price FROM products WHERE id = ?`,
+          [item.ingredientProductId]
+        );
+        if (ingRows.length > 0) {
+          const ing = ingRows[0];
+          const convQty = convertUnitQuantity(item.quantity, item.unitOfMeasure, ing.unit_of_measure);
+          const unitVal = costSource === 'SALE_PRICE' ? Number(ing.base_price || 0) : Number(ing.cost_price || 0);
+          totalRecipeCost += convQty * unitVal;
+        }
+      }
+
+      if (input.items.length > 0) {
+        const roundedCost = Number(totalRecipeCost.toFixed(4));
+        const hierarchyMargin = Number(prodRows[0].hierarchy_margin || 0);
+        const computedBasePrice =
+          hierarchyMargin > 0
+            ? Number((roundedCost * (1 + hierarchyMargin / 100)).toFixed(4))
+            : Number(prodRows[0].base_price || 0) > 0
+              ? Number(prodRows[0].base_price)
+              : roundedCost;
+
+        await conn.query(
+          `UPDATE products SET cost_price = ?, base_price = ?, updated_at = NOW() WHERE id = ? AND company_id = ?`,
+          [roundedCost, computedBasePrice, parentProductId, companyId]
+        );
+      }
+
+      return this.getProductRecipe(companyId, parentProductId);
+    });
+  }
+
+  static async getAddons(companyId: string, activeOnly = false) {
+    const activeClause = activeOnly ? 'AND a.is_active = 1' : '';
+    const rows = await query<any>(
+      `SELECT a.id, a.company_id as companyId, a.name, a.description,
+              a.price_usd as priceUsd, a.currency,
+              a.ingredient_product_id as ingredientProductId,
+              a.ingredient_quantity as ingredientQuantity,
+              a.ingredient_unit_of_measure as ingredientUnitOfMeasure,
+              a.is_active as isActive,
+              ing.sku as ingredientSku, ing.name as ingredientName,
+              ing.unit_of_measure as ingredientBaseUnit
+       FROM product_addons a
+       LEFT JOIN products ing ON ing.id = a.ingredient_product_id
+       WHERE a.company_id = ? ${activeClause}
+       ORDER BY a.name ASC`,
+      [companyId]
+    );
+
+    return rows.map((r: any) => ({
+      ...r,
+      priceUsd: Number(r.priceUsd || 0),
+      ingredientQuantity: r.ingredientQuantity !== null ? Number(r.ingredientQuantity) : null,
+      isActive: Boolean(r.isActive !== 0 && r.isActive !== false),
+    }));
+  }
+
+  static async createAddon(companyId: string, input: ProductAddonInput) {
+    const id = crypto.randomUUID();
+    await query(
+      `INSERT INTO product_addons (
+        id, company_id, name, description, price_usd, currency,
+        ingredient_product_id, ingredient_quantity, ingredient_unit_of_measure, is_active
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        companyId,
+        input.name.trim(),
+        input.description || null,
+        input.priceUsd ?? 0,
+        input.currency || 'USD',
+        input.ingredientProductId || null,
+        input.ingredientQuantity ?? null,
+        input.ingredientUnitOfMeasure ? input.ingredientUnitOfMeasure.trim().toUpperCase() : null,
+        input.isActive !== false ? 1 : 0,
+      ]
+    );
+    const list = await this.getAddons(companyId);
+    return list.find((a: any) => a.id === id);
+  }
+
+  static async updateAddon(companyId: string, id: string, input: UpdateProductAddonInput) {
+    const rows = await query<any>(
+      `SELECT * FROM product_addons WHERE id = ? AND company_id = ?`,
+      [id, companyId]
+    );
+    if (rows.length === 0) throw new Error('Adicional no encontrado');
+    const cur = rows[0];
+
+    const name = input.name !== undefined ? input.name.trim() : cur.name;
+    const description = input.description !== undefined ? input.description : cur.description;
+    const priceUsd = input.priceUsd !== undefined ? input.priceUsd : cur.price_usd;
+    const currency = input.currency !== undefined ? input.currency : cur.currency;
+    const ingredientProductId =
+      input.ingredientProductId !== undefined ? input.ingredientProductId || null : cur.ingredient_product_id;
+    const ingredientQuantity =
+      input.ingredientQuantity !== undefined ? input.ingredientQuantity ?? null : cur.ingredient_quantity;
+    const ingredientUnitOfMeasure =
+      input.ingredientUnitOfMeasure !== undefined
+        ? input.ingredientUnitOfMeasure
+          ? input.ingredientUnitOfMeasure.trim().toUpperCase()
+          : null
+        : cur.ingredient_unit_of_measure;
+    const isActive = input.isActive !== undefined ? (input.isActive ? 1 : 0) : cur.is_active;
+
+    await query(
+      `UPDATE product_addons
+       SET name = ?, description = ?, price_usd = ?, currency = ?,
+           ingredient_product_id = ?, ingredient_quantity = ?, ingredient_unit_of_measure = ?,
+           is_active = ?, updated_at = NOW()
+       WHERE id = ? AND company_id = ?`,
+      [
+        name,
+        description,
+        priceUsd,
+        currency,
+        ingredientProductId,
+        ingredientQuantity,
+        ingredientUnitOfMeasure,
+        isActive,
+        id,
+        companyId,
+      ]
+    );
+    const list = await this.getAddons(companyId);
+    return list.find((a: any) => a.id === id);
+  }
+
+  static async deleteAddon(companyId: string, id: string) {
+    await query(`DELETE FROM product_addon_assignments WHERE addon_id = ? AND company_id = ?`, [id, companyId]);
+    await query(`DELETE FROM product_addons WHERE id = ? AND company_id = ?`, [id, companyId]);
+    return { deleted: true };
+  }
+
+  static async getProductAddons(companyId: string, productId: string) {
+    const rows = await query<any>(
+      `SELECT paa.id as assignmentId, paa.product_id as productId, paa.addon_id as addonId,
+              paa.override_price_usd as overridePriceUsd, paa.is_required as isRequired,
+              paa.max_quantity as maxQuantity, paa.sort_order as sortOrder,
+              a.name, a.description, a.price_usd as basePriceUsd, a.currency,
+              a.ingredient_product_id as ingredientProductId,
+              a.ingredient_quantity as ingredientQuantity,
+              a.ingredient_unit_of_measure as ingredientUnitOfMeasure
+       FROM product_addon_assignments paa
+       INNER JOIN product_addons a ON a.id = paa.addon_id
+       WHERE paa.company_id = ? AND paa.product_id = ? AND a.is_active = 1
+       ORDER BY paa.sort_order ASC, a.name ASC`,
+      [companyId, productId]
+    );
+
+    return rows.map((r: any) => ({
+      ...r,
+      basePriceUsd: Number(r.basePriceUsd || 0),
+      overridePriceUsd: r.overridePriceUsd !== null ? Number(r.overridePriceUsd) : null,
+      priceUsd: Number(r.overridePriceUsd !== null ? r.overridePriceUsd : r.basePriceUsd || 0),
+      isRequired: Boolean(r.isRequired !== 0 && r.isRequired !== false),
+      maxQuantity: Number(r.maxQuantity || 1),
+      sortOrder: Number(r.sortOrder || 0),
+    }));
+  }
+
+  static async assignProductAddons(companyId: string, productId: string, input: AssignProductAddonsInput) {
+    return withTransaction(async (conn) => {
+      await conn.query(
+        `DELETE FROM product_addon_assignments WHERE company_id = ? AND product_id = ?`,
+        [companyId, productId]
+      );
+
+      for (let idx = 0; idx < input.addons.length; idx++) {
+        const item = input.addons[idx];
+        await conn.query(
+          `INSERT INTO product_addon_assignments (
+            id, company_id, product_id, addon_id, override_price_usd, is_required, max_quantity, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            crypto.randomUUID(),
+            companyId,
+            productId,
+            item.addonId,
+            item.overridePriceUsd ?? null,
+            item.isRequired ? 1 : 0,
+            item.maxQuantity ?? 1,
+            item.sortOrder ?? idx,
+          ]
+        );
+      }
+
+      return this.getProductAddons(companyId, productId);
+    });
   }
 }

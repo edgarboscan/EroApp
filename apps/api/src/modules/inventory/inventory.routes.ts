@@ -28,10 +28,15 @@ import {
   createInventoryAdjustmentSchema,
   createInventoryTransferSchema,
   receiveInventoryTransferSchema,
+  createTransferRequestSchema,
   importTransferFileSchema,
   sendTransferEmailSchema,
   kardexFilterSchema,
   productLotSchema,
+  saveProductRecipeSchema,
+  productAddonSchema,
+  updateProductAddonSchema,
+  assignProductAddonsSchema,
 } from '@ero/shared';
 import { InventoryService } from './inventory.service';
 import { authenticate, AppEnv } from '../../middleware/auth';
@@ -701,6 +706,49 @@ inventoryRouter.get('/transfers', authenticate, authorize('inventory', 'read'), 
   }
 });
 
+inventoryRouter.get('/transfer-requests', authenticate, authorize('inventory', 'read'), async (c) => {
+  const user = c.get('user');
+  const status = c.req.query('status');
+  const requestType = c.req.query('requestType');
+
+  try {
+    const list = await InventoryService.getTransferRequests(user.companyId, { status, requestType });
+    return c.json({ success: true, data: list });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'TRANSFER_REQUESTS_FETCH_FAILED', message: error.message } }, 500);
+  }
+});
+
+inventoryRouter.post(
+  '/transfer-requests',
+  authenticate,
+  authorize('inventory', 'read'),
+  zValidator('json', createTransferRequestSchema),
+  async (c) => {
+    const user = c.get('user');
+    const body = c.req.valid('json');
+
+    try {
+      const result = await InventoryService.createTransferRequest(user.companyId, user.sub, body);
+      return c.json({ success: true, data: result }, 201);
+    } catch (error: any) {
+      return c.json({ success: false, error: { code: 'TRANSFER_REQUEST_CREATION_FAILED', message: error.message } }, 400);
+    }
+  }
+);
+
+inventoryRouter.post('/transfer-requests/:id/cancel', authenticate, authorize('inventory', 'read'), async (c) => {
+  const user = c.get('user');
+  const requestId = c.req.param('id')!;
+
+  try {
+    const result = await InventoryService.cancelTransferRequest(user.companyId, requestId);
+    return c.json({ success: true, data: result });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'TRANSFER_REQUEST_CANCEL_FAILED', message: error.message } }, 400);
+  }
+});
+
 inventoryRouter.get('/transfers/:id', authenticate, authorize('inventory', 'read'), async (c) => {
   const user = c.get('user');
   const transferId = c.req.param('id')!;
@@ -961,4 +1009,122 @@ inventoryRouter.post('/print-raw', authenticate, authorize('inventory', 'read'),
     }, 500);
   }
 });
+
+// ==========================================
+// Productos Compuestos (Recetas) & Adicionales
+// ==========================================
+inventoryRouter.get('/products/:id/recipe', authenticate, authorize('inventory', 'read'), async (c) => {
+  const user = c.get('user');
+  const productId = c.req.param('id')!;
+  try {
+    const items = await InventoryService.getProductRecipe(user.companyId, productId);
+    return c.json({ success: true, data: items });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'RECIPE_FETCH_FAILED', message: error.message } }, 500);
+  }
+});
+
+inventoryRouter.put(
+  '/products/:id/recipe',
+  authenticate,
+  authorize('inventory', 'update'),
+  zValidator('json', saveProductRecipeSchema),
+  async (c) => {
+    const user = c.get('user');
+    const productId = c.req.param('id')!;
+    const body = c.req.valid('json');
+    try {
+      const items = await InventoryService.saveProductRecipe(user.companyId, productId, body);
+      return c.json({ success: true, data: items });
+    } catch (error: any) {
+      return c.json({ success: false, error: { code: 'RECIPE_SAVE_FAILED', message: error.message } }, 400);
+    }
+  }
+);
+
+inventoryRouter.get('/addons', authenticate, authorize('inventory', 'read'), async (c) => {
+  const user = c.get('user');
+  const activeOnly = c.req.query('activeOnly') === 'true';
+  try {
+    const addons = await InventoryService.getAddons(user.companyId, activeOnly);
+    return c.json({ success: true, data: addons });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'ADDONS_FETCH_FAILED', message: error.message } }, 500);
+  }
+});
+
+inventoryRouter.post(
+  '/addons',
+  authenticate,
+  authorize('inventory', 'create'),
+  zValidator('json', productAddonSchema),
+  async (c) => {
+    const user = c.get('user');
+    const body = c.req.valid('json');
+    try {
+      const addon = await InventoryService.createAddon(user.companyId, body);
+      return c.json({ success: true, data: addon }, 201);
+    } catch (error: any) {
+      return c.json({ success: false, error: { code: 'ADDON_CREATE_FAILED', message: error.message } }, 400);
+    }
+  }
+);
+
+inventoryRouter.put(
+  '/addons/:id',
+  authenticate,
+  authorize('inventory', 'update'),
+  zValidator('json', updateProductAddonSchema),
+  async (c) => {
+    const user = c.get('user');
+    const id = c.req.param('id')!;
+    const body = c.req.valid('json');
+    try {
+      const addon = await InventoryService.updateAddon(user.companyId, id, body);
+      return c.json({ success: true, data: addon });
+    } catch (error: any) {
+      return c.json({ success: false, error: { code: 'ADDON_UPDATE_FAILED', message: error.message } }, 400);
+    }
+  }
+);
+
+inventoryRouter.delete('/addons/:id', authenticate, authorize('inventory', 'delete'), async (c) => {
+  const user = c.get('user');
+  const id = c.req.param('id')!;
+  try {
+    const res = await InventoryService.deleteAddon(user.companyId, id);
+    return c.json({ success: true, data: res });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'ADDON_DELETE_FAILED', message: error.message } }, 400);
+  }
+});
+
+inventoryRouter.get('/products/:id/addons', authenticate, authorize('inventory', 'read'), async (c) => {
+  const user = c.get('user');
+  const productId = c.req.param('id')!;
+  try {
+    const addons = await InventoryService.getProductAddons(user.companyId, productId);
+    return c.json({ success: true, data: addons });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'PRODUCT_ADDONS_FETCH_FAILED', message: error.message } }, 500);
+  }
+});
+
+inventoryRouter.put(
+  '/products/:id/addons',
+  authenticate,
+  authorize('inventory', 'update'),
+  zValidator('json', assignProductAddonsSchema),
+  async (c) => {
+    const user = c.get('user');
+    const productId = c.req.param('id')!;
+    const body = c.req.valid('json');
+    try {
+      const addons = await InventoryService.assignProductAddons(user.companyId, productId, body);
+      return c.json({ success: true, data: addons });
+    } catch (error: any) {
+      return c.json({ success: false, error: { code: 'PRODUCT_ADDONS_SAVE_FAILED', message: error.message } }, 400);
+    }
+  }
+);
 

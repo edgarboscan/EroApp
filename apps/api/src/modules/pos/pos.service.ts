@@ -16,6 +16,7 @@ import {
 import crypto from 'crypto';
 import argon2 from 'argon2';
 import { AccountingAutoPostingService } from '../accounting/accounting-auto-posting.service';
+import { deductSaleStockWithRecipesAndAddons } from '../inventory/inventoryDeduction.helper';
 
 export class POSService {
   /**
@@ -1290,9 +1291,9 @@ export class POSService {
    */
   static async processSale(companyId: string, userId: string, payload: POSSaleSubmit) {
     return await withTransaction(async (conn) => {
-      // 1. Resolver turno activo y almacén de la caja
+      // 1. Resolver turno activo y depósito estrictamente asociado a la caja POS
       let activeShiftId: string | null = null;
-      let effectiveWarehouseId: string | null = payload.warehouseId || null;
+      let effectiveWarehouseId: string | null = null;
 
       const [shiftRows]: any = await conn.query(
         `SELECT cs.id, cr.warehouse_id
@@ -1309,7 +1310,17 @@ export class POSService {
         }
       }
 
-      // Fallback a almacén predeterminado si aún no está asignado
+      if (!effectiveWarehouseId && (payload as any).cashRegisterId) {
+        const [crRows]: any = await conn.query(
+          `SELECT warehouse_id FROM cash_registers WHERE id = ? LIMIT 1`,
+          [(payload as any).cashRegisterId]
+        );
+        if (crRows && crRows.length > 0 && crRows[0].warehouse_id) {
+          effectiveWarehouseId = crRows[0].warehouse_id;
+        }
+      }
+
+      // Fallback solo si la caja no tiene depósito asignado: usar almacén establecido para ventas o el enviado
       if (!effectiveWarehouseId) {
         const [defaultWh]: any = await conn.query(
           `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 ORDER BY is_default_sales DESC, is_default DESC LIMIT 1`,
@@ -1318,13 +1329,7 @@ export class POSService {
         if (defaultWh && defaultWh.length > 0) {
           effectiveWarehouseId = defaultWh[0].id;
         } else {
-          const [anyWh]: any = await conn.query(
-            `SELECT id FROM warehouses WHERE branch_id IN (SELECT id FROM branches WHERE company_id = ?) AND is_active = 1 ORDER BY is_default_sales DESC, is_default DESC LIMIT 1`,
-            [companyId]
-          );
-          if (anyWh && anyWh.length > 0) {
-            effectiveWarehouseId = anyWh[0].id;
-          }
+          effectiveWarehouseId = payload.warehouseId || null;
         }
       }
 
@@ -1442,17 +1447,24 @@ export class POSService {
             continue;
           }
 
-          // Consultar si el producto maneja inventario
+          // Consultar si el producto maneja inventario o es un producto compuesto (receta)
           const [productRows]: any = await conn.query(
-            `SELECT tracks_inventory FROM products WHERE id = ?`,
+            `SELECT tracks_inventory, product_type FROM products WHERE id = ?`,
             [item.productId]
           );
           const tracksInventory = productRows && productRows.length > 0
             ? Boolean(productRows[0].tracks_inventory !== 0 && productRows[0].tracks_inventory !== false)
             : false;
+          const isKitProduct = productRows && productRows.length > 0 && productRows[0].product_type === 'kit';
 
-          // Si el producto no maneja inventario o es un servicio, se permite vender sin validar existencias
-          if (!tracksInventory) {
+          const [recipeCheck]: any = await conn.query(
+            `SELECT COUNT(*) as cnt FROM product_recipes WHERE parent_product_id = ? AND company_id = ?`,
+            [item.productId, companyId]
+          );
+          const hasRecipe = Number(recipeCheck?.[0]?.cnt || 0) > 0;
+
+          // Si el producto no maneja inventario, es un servicio o es producto compuesto con receta, omitir validación directa
+          if (!tracksInventory || isKitProduct || hasRecipe) {
             continue;
           }
 
@@ -1607,8 +1619,8 @@ export class POSService {
         await conn.query(
           `INSERT INTO sales_invoice_items (
             id, invoice_id, product_id, quantity, unit_price, unit_cost,
-            tax_rate, discount_percent, tax_amount, subtotal, total
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            tax_rate, discount_percent, tax_amount, subtotal, total, addons_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             crypto.randomUUID(),
             invoiceId,
@@ -1621,6 +1633,7 @@ export class POSService {
             item.taxAmount,
             item.subtotal,
             item.total,
+            item.addons && item.addons.length > 0 ? JSON.stringify(item.addons) : null,
           ]
         );
 
@@ -1629,38 +1642,21 @@ export class POSService {
           continue;
         }
 
-        if (tracksInventory && effectiveWarehouseId) {
-          const unitsToDeduct = Number(item.quantity) * Number(item.multiplier || 1);
-          // Descontar inventario en el depósito correspondiente (permitiendo valores negativos según reglas)
-          await conn.query(
-            `INSERT INTO product_stocks (product_id, warehouse_id, current_stock, last_movement_at)
-             VALUES (?, ?, -?, CURRENT_TIMESTAMP())
-             ON DUPLICATE KEY UPDATE 
-               current_stock = current_stock - ?,
-               last_movement_at = CURRENT_TIMESTAMP()`,
-            [effectiveProductId, effectiveWarehouseId, unitsToDeduct, unitsToDeduct]
-          );
-
-          // Registrar en Kardex de inventario con su costo real de reposición/adquisición
-          await conn.query(
-            `INSERT INTO inventory_movements (
-              id, branch_id, warehouse_id, product_id, user_id, movement_type,
-              quantity, unit_cost, reference_document, reason
-            ) VALUES (?, ?, ?, ?, ?, 'SALE', ?, ?, ?, ?)`,
-            [
-              crypto.randomUUID(),
-              payload.branchId,
-              effectiveWarehouseId,
-              effectiveProductId,
-              userId,
-              unitsToDeduct,
-              baseUnitCost,
-              invoiceNumber,
-              item.multiplier && item.multiplier > 1
-                ? `Venta POS Factura: ${invoiceNumber} (${item.quantity} pres. x ${item.multiplier} un)`
-                : `Venta POS Factura: ${invoiceNumber}`,
-            ]
-          );
+        if (effectiveWarehouseId) {
+          await deductSaleStockWithRecipesAndAddons(conn, {
+            companyId,
+            branchId: payload.branchId,
+            warehouseId: effectiveWarehouseId,
+            userId,
+            productId: effectiveProductId,
+            quantity: Number(item.quantity),
+            multiplier: Number(item.multiplier || 1),
+            soldUnitOfMeasure: item.unitOfMeasure || null,
+            addons: item.addons || [],
+            referenceDocument: invoiceNumber,
+            reasonPrefix: 'Venta POS Factura',
+            movementType: 'SALE',
+          });
         }
       }
 

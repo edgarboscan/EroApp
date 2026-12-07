@@ -103,6 +103,7 @@ export const updateBusinessRulesSchema = z.object({
   allowNegativeStock: z.boolean().default(true),
   requireApprovalNegativeStock: z.boolean().default(true),
   retentionPeriodYears: z.number().int().min(5, 'El período mínimo de auditoría fiscal es de 5 años').default(5),
+  compositeCostSource: z.enum(['COST_PRICE', 'SALE_PRICE']).default('COST_PRICE'),
 });
 
 export type UpdateBusinessRulesInput = z.infer<typeof updateBusinessRulesSchema>;

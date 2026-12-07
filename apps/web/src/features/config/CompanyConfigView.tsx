@@ -542,6 +542,7 @@ export const CompanyConfigView: React.FC = () => {
     allowNegativeStock: true,
     requireApprovalNegativeStock: true,
     retentionPeriodYears: 5,
+    compositeCostSource: "COST_PRICE",
   });
 
   // Modales
@@ -2798,6 +2799,29 @@ export const CompanyConfigView: React.FC = () => {
                     </span>
                   </label>
                 </div>
+              </div>
+
+              {/* Cálculo de Costo en Productos Compuestos */}
+              <div className="p-4 bg-amber-50/60 dark:bg-amber-950/30 rounded-lg border border-amber-200 dark:border-amber-800 space-y-2">
+                <h3 className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
+                  Cálculo de Costo en Productos Compuestos (Recetas)
+                </h3>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  Define si el costo de un producto compuesto (ej. Pizza, Plato o Combo) se calcula sumando el costo o el precio de venta de los ingredientes de su receta, aplicando luego el margen de utilidad del Departamento / Grupo / Subgrupo.
+                </p>
+                <select
+                  value={rules.compositeCostSource || "COST_PRICE"}
+                  onChange={(e) =>
+                    setRules({
+                      ...rules,
+                      compositeCostSource: e.target.value as "COST_PRICE" | "SALE_PRICE",
+                    })
+                  }
+                  className="w-full sm:w-96 px-3 py-2 text-xs bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-neutral-100"
+                >
+                  <option value="COST_PRICE">Suma del Costo de los Ingredientes</option>
+                  <option value="SALE_PRICE">Suma del Precio de Venta de los Ingredientes</option>
+                </select>
               </div>
 
               {/* Modo de Facturación POS */}

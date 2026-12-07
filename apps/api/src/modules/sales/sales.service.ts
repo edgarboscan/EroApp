@@ -9,11 +9,40 @@ import {
 import crypto from 'crypto';
 import argon2 from 'argon2';
 import { AccountingAutoPostingService } from '../accounting/accounting-auto-posting.service';
+import { deductSaleStockWithRecipesAndAddons } from '../inventory/inventoryDeduction.helper';
 
 export class SalesService {
   // ==========================================
   // CONFIGURACIÓN & REGLAS DE FACTURACIÓN
   // ==========================================
+
+  /**
+   * Regla de negocio: Las ventas administrativas siempre afectan el depósito establecido para ventas (is_default_sales = 1).
+   */
+  private static async resolveAdministrativeSalesWarehouse(
+    conn: any,
+    companyId: string,
+    branchId: string,
+    fallbackWarehouseId?: string | null
+  ): Promise<string> {
+    const [branchSalesWh]: any = await conn.execute(
+      `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 AND is_default_sales = 1 LIMIT 1`,
+      [branchId]
+    );
+    if (branchSalesWh[0]?.id) return branchSalesWh[0].id;
+
+    const [companySalesWh]: any = await conn.execute(
+      `SELECT w.id FROM warehouses w
+       INNER JOIN branches b ON w.branch_id = b.id
+       WHERE b.company_id = ? AND w.is_active = 1 AND w.is_default_sales = 1
+       LIMIT 1`,
+      [companyId]
+    );
+    if (companySalesWh[0]?.id) return companySalesWh[0].id;
+
+    if (fallbackWarehouseId) return fallbackWarehouseId;
+    throw new Error('No se encontró un depósito establecido para ventas administrativas.');
+  }
 
   static async getNextInvoiceNumber(companyId: string) {
     const currentYear = new Date().getFullYear();
@@ -796,6 +825,13 @@ export class SalesService {
 
   static async createDeliveryNote(companyId: string, userId: string, input: CreateDeliveryNoteInput) {
     return await withTransaction(async (conn) => {
+      const effectiveWarehouseId = await this.resolveAdministrativeSalesWarehouse(
+        conn,
+        companyId,
+        input.branchId,
+        input.warehouseId
+      );
+      input = { ...input, warehouseId: effectiveWarehouseId };
       const deliveryId = crypto.randomUUID();
       const currentYear = new Date().getFullYear();
 
@@ -960,49 +996,20 @@ export class SalesService {
           ]
         );
 
-        // Descontar inventario físico y liberar reserva solo si el producto maneja inventario
-        if (tracksInventory) {
-          if (input.quotationId) {
-            await conn.execute(
-              `UPDATE product_stocks
-               SET current_stock = current_stock - ?,
-                   reserved_stock = GREATEST(0, reserved_stock - ?),
-                   last_movement_at = NOW()
-               WHERE product_id = ? AND warehouse_id = ?`,
-              [item.quantityDelivered, item.quantityDelivered, item.productId, input.warehouseId]
-            );
-          } else {
-            // Despacho directo sin cotización: descontar inventario físico
-            await conn.execute(
-              `UPDATE product_stocks
-               SET current_stock = current_stock - ?,
-                   last_movement_at = NOW()
-               WHERE product_id = ? AND warehouse_id = ?`,
-              [item.quantityDelivered, item.productId, input.warehouseId]
-            );
-          }
-
-          // Registrar en Kardex la salida física real de inventario
-          await conn.execute(
-            `INSERT INTO inventory_movements (
-              id, branch_id, warehouse_id, product_id, user_id, movement_type,
-              quantity, unit_cost, reference_document, reason
-            ) VALUES (?, ?, ?, ?, ?, 'OUT', ?, ?, ?, ?)`,
-            [
-              crypto.randomUUID(),
-              input.branchId,
-              input.warehouseId,
-              item.productId,
-              userId,
-              item.quantityDelivered,
-              unitCost,
-              deliveryNumber,
-              input.quotationId
-                ? `Despacho de mercancía reservada según Nota de Entrega: ${deliveryNumber}`
-                : `Despacho según Nota de Entrega: ${deliveryNumber}`,
-            ]
-          );
-        }
+        // Descontar inventario físico (soportando recetas de productos compuestos y UOM)
+        await deductSaleStockWithRecipesAndAddons(conn, {
+          companyId,
+          branchId: input.branchId,
+          warehouseId: input.warehouseId,
+          userId,
+          productId: item.productId,
+          quantity: Number(item.quantityDelivered),
+          multiplier: 1,
+          referenceDocument: deliveryNumber,
+          reasonPrefix: input.quotationId ? 'Despacho Nota de Entrega (Cotización)' : 'Despacho Nota de Entrega',
+          movementType: 'OUT',
+          releaseReserved: Boolean(input.quotationId),
+        });
       }
 
       // Si viene de una cotización, mantener como CONVERTED
@@ -1415,7 +1422,15 @@ export class SalesService {
         );
       }
 
-      // 4. Obtener ítems de la cotización, verificar stock en el depósito y comparar precios
+      // 4. Obtener ítems de la cotización, verificar stock en el depósito establecido para ventas
+      const effectiveWarehouseId = await this.resolveAdministrativeSalesWarehouse(
+        conn,
+        companyId,
+        quotation.branch_id,
+        input.warehouseId
+      );
+      input = { ...input, warehouseId: effectiveWarehouseId };
+
       const [items] = await conn.execute<any[]>(
         `SELECT sqi.*, p.cost_price, p.sku, p.name as product_name, p.base_price as current_base_price, p.currency as product_currency, p.tracks_inventory
          FROM sales_quotation_items sqi
@@ -1837,9 +1852,20 @@ export class SalesService {
     }
     const quotation = qRows[0];
 
-    // 1. Resolver depósito: validar pertenencia a la empresa a través de branches
-    let whRows: any[] = [];
-    if (warehouseId && warehouseId.trim() !== '') {
+    // 1. Regla de negocio: Priorizar estrictamente el depósito establecido para ventas administrativas (is_default_sales = 1)
+    let whRows = await query<any>(
+      `SELECT w.id, w.name, w.branch_id as branchId
+       FROM warehouses w
+       INNER JOIN branches b ON w.branch_id = b.id
+       WHERE b.company_id = ?
+         AND w.is_active = 1
+         AND w.is_default_sales = 1
+       ORDER BY (w.branch_id = ?) DESC, w.name ASC
+       LIMIT 1`,
+      [companyId, quotation.branchId]
+    );
+
+    if ((!whRows || whRows.length === 0) && warehouseId && warehouseId.trim() !== '') {
       whRows = await query<any>(
         `SELECT w.id, w.name, w.branch_id as branchId
          FROM warehouses w
@@ -1849,7 +1875,6 @@ export class SalesService {
       );
     }
 
-    // Si no se proporcionó o no se encontró, obtener el depósito de ventas predeterminado
     if (!whRows || whRows.length === 0) {
       whRows = await query<any>(
         `SELECT w.id, w.name, w.branch_id as branchId
@@ -1858,7 +1883,7 @@ export class SalesService {
          WHERE b.company_id = ?
            AND (w.branch_id = ? OR ? IS NULL)
            AND w.is_active = 1
-         ORDER BY (w.branch_id = ?) DESC, w.is_default_sales DESC, w.is_default DESC, w.name ASC
+         ORDER BY (w.branch_id = ?) DESC, w.is_default DESC, w.name ASC
          LIMIT 1`,
         [companyId, quotation.branchId, quotation.branchId, quotation.branchId]
       );

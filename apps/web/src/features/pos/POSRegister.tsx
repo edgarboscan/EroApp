@@ -42,6 +42,11 @@ import {
   ExternalLink,
   CheckCircle2,
 } from "lucide-react";
+import type { SelectedAddonItem } from "@ero/shared";
+import {
+  ProductAddonsSelectModal,
+  AssignableAddonOption,
+} from "../../components/pos/ProductAddonsSelectModal";
 import { toast } from "sonner";
 import { showLeaveCartAlert, showClearCartAlert } from "../../lib/sweetalert";
 import { useAuthStore } from "../../stores/authStore";
@@ -85,6 +90,7 @@ interface ProductItem {
   name: string;
   departmentId?: string;
   description?: string | null;
+  productType?: string;
   priceUSD: number;
   taxRatePercent: number;
   stock?: number;
@@ -92,6 +98,7 @@ interface ProductItem {
   barcode?: string;
   unitOfMeasure?: string;
   presentations?: ProductPresentationPOS[];
+  addons?: AssignableAddonOption[];
 }
 
 interface CartItem {
@@ -115,6 +122,7 @@ interface CartItem {
   presentationId?: string | null;
   presentationName?: string | null;
   multiplier?: number;
+  addons?: SelectedAddonItem[];
 }
 
 interface PaymentEntry {
@@ -409,6 +417,21 @@ export const POSRegister: React.FC = () => {
       const taxAmount = Number(((subtotal * taxRatePercent) / 100).toFixed(2));
       const total = Number((subtotal + taxAmount).toFixed(2));
 
+      const parsedAddons = Array.isArray(it.addons)
+        ? it.addons
+        : Array.isArray(it.addons_json)
+          ? it.addons_json
+          : typeof it.addons_json === "string"
+            ? (() => {
+                try {
+                  const p = JSON.parse(it.addons_json);
+                  return Array.isArray(p) ? p : [];
+                } catch {
+                  return [];
+                }
+              })()
+            : [];
+
       return {
         productId: it.product_id || `rest-${it.id}`,
         sku: it.sku || "REST-ITEM",
@@ -422,6 +445,7 @@ export const POSRegister: React.FC = () => {
         subtotal,
         taxAmount,
         total,
+        addons: parsedAddons,
       };
     });
 
@@ -839,6 +863,8 @@ export const POSRegister: React.FC = () => {
                 p.tracksInventory !== false && p.tracks_inventory !== 0,
               barcode: p.barcode,
               unitOfMeasure: p.unitOfMeasure,
+              productType: p.productType,
+              addons: Array.isArray(p.addons) ? p.addons : [],
               presentations: Array.isArray(p.presentations)
                 ? p.presentations.map((pr: any) => ({
                     id: pr.id,
@@ -1073,6 +1099,12 @@ export const POSRegister: React.FC = () => {
     );
   };
 
+  const [addonsModalProduct, setAddonsModalProduct] =
+    useState<ProductItem | null>(null);
+  const [pendingAddonsQty, setPendingAddonsQty] = useState<number>(1);
+  const [pendingAddonsPres, setPendingAddonsPres] =
+    useState<ProductPresentationPOS | null>(null);
+
   // Aplica la modificación al carrito registrando el estado de autorización si aplica
   const applyCartItem = (
     product: ProductItem,
@@ -1082,15 +1114,22 @@ export const POSRegister: React.FC = () => {
     authorizedBy?: string,
     isPresAuthorized = false,
     discountPercentOverride?: number,
+    selectedAddons?: SelectedAddonItem[],
   ) => {
     const presId = presentation?.id || null;
     const multiplier = presentation?.multiplier || 1;
     const presName = presentation?.name || null;
     const presSku = presentation?.sku || product.sku;
-    const presPrice =
+    const addonsList = selectedAddons || [];
+    const addonsUnitCost = addonsList.reduce(
+      (sum, a) => sum + Number(a.priceUsd || 0) * Number(a.quantity || 1),
+      0,
+    );
+    const basePresPrice =
       presentation?.basePrice !== null && presentation?.basePrice !== undefined
         ? presentation.basePrice
         : Number((product.priceUSD * multiplier).toFixed(4));
+    const presPrice = Number((basePresPrice + addonsUnitCost).toFixed(4));
     const displayName = presName
       ? `${product.name} (${presName})`
       : product.name;
@@ -1175,6 +1214,7 @@ export const POSRegister: React.FC = () => {
           presentationId: presId,
           presentationName: presName,
           multiplier,
+          addons: addonsList,
         },
       ];
     });
@@ -1250,7 +1290,8 @@ export const POSRegister: React.FC = () => {
     const totalBaseUnitsRequested =
       otherCommittedUnits + targetQty * multiplier;
     const availableStock = product.stock ?? 0;
-    const tracksInventory = product.tracksInventory !== false;
+    const tracksInventory =
+      product.tracksInventory !== false && product.productType !== "kit";
 
     // Validar si el producto no tiene existencia suficiente en almacén (solo si maneja inventario)
     if (tracksInventory && totalBaseUnitsRequested > availableStock) {
@@ -1327,8 +1368,12 @@ export const POSRegister: React.FC = () => {
       setPresentationQty(1);
       setPresentationModalError(null);
       setIsPresentationModalOpen(true);
+    } else if (product.addons && product.addons.length > 0) {
+      setPendingAddonsPres(null);
+      setPendingAddonsQty(1);
+      setAddonsModalProduct(product);
     } else {
-      // Producto sin presentaciones adicionales registradas: agregar directamente
+      // Producto sin presentaciones ni adicionales: agregar directamente
       addToCart(product);
     }
   };
@@ -1373,7 +1418,16 @@ export const POSRegister: React.FC = () => {
     }
 
     setPresentationModalError(null);
-    addPresentationToCart(selectedProductForPresentation, pres, qty);
+    if (
+      selectedProductForPresentation.addons &&
+      selectedProductForPresentation.addons.length > 0
+    ) {
+      setPendingAddonsPres(pres);
+      setPendingAddonsQty(qty);
+      setAddonsModalProduct(selectedProductForPresentation);
+    } else {
+      addPresentationToCart(selectedProductForPresentation, pres, qty);
+    }
     setIsPresentationModalOpen(false);
     setSelectedProductForPresentation(null);
   };
@@ -1947,23 +2001,28 @@ export const POSRegister: React.FC = () => {
         invoiceMode: isFiscal ? "fiscal_printer" : "normal_printer",
         currency: "USD",
         exchangeRate: exchangeRateBCV,
-        items: cart.map((item) => ({
-          productId: item.productId,
-          sku: item.sku,
-          name: item.name,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          discountPercent: item.discountPercent || 0,
-          taxRatePercent: item.taxRatePercent,
-          subtotal: item.subtotal,
-          taxAmount: item.taxAmount,
-          total: item.total,
-          presentationId: item.presentationId || null,
-          multiplier: item.multiplier || 1,
-          isNegativeStockAuthorized: Boolean(item.isNegativeStockAuthorized),
-          isPresentationAuthorized: Boolean(item.isPresentationAuthorized),
-          supervisorApprovedBy: item.supervisorApprovedBy || null,
-        })),
+        items: cart.map((item) => {
+          const prod = products.find((p) => p.id === item.productId);
+          return {
+            productId: item.productId,
+            sku: item.sku,
+            name: item.name,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            unitOfMeasure: prod?.unitOfMeasure || null,
+            addons: item.addons || [],
+            discountPercent: item.discountPercent || 0,
+            taxRatePercent: item.taxRatePercent,
+            subtotal: item.subtotal,
+            taxAmount: item.taxAmount,
+            total: item.total,
+            presentationId: item.presentationId || null,
+            multiplier: item.multiplier || 1,
+            isNegativeStockAuthorized: Boolean(item.isNegativeStockAuthorized),
+            isPresentationAuthorized: Boolean(item.isPresentationAuthorized),
+            supervisorApprovedBy: item.supervisorApprovedBy || null,
+          };
+        }),
         payments: payments.map((p) => ({
           method: p.method,
           amountVES: p.amountVES,
@@ -2033,6 +2092,7 @@ export const POSRegister: React.FC = () => {
           taxRate: i.taxRatePercent,
           discountPercent: i.discountPercent || 0,
           discountAmount: i.discountAmount || 0,
+          addons: i.addons || [],
           total: i.total,
         })),
         baseExempt,
@@ -2898,7 +2958,7 @@ export const POSRegister: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                  {cart.map((item) => {
+                  {cart.map((item, idx) => {
                     const prod = products.find((p) => p.id === item.productId);
                     const availableStock = prod?.stock ?? 0;
                     const totalCommittedUnits = cart
@@ -2908,7 +2968,7 @@ export const POSRegister: React.FC = () => {
                         0,
                       );
                     const isNegative = totalCommittedUnits > availableStock;
-                    const itemKey = `${item.productId}-${item.presentationId || "base"}`;
+                    const itemKey = `${item.productId}-${item.presentationId || "base"}-${idx}`;
                     const grossAmount =
                       item.grossAmount ||
                       Number((item.quantity * item.unitPrice).toFixed(2));
@@ -2927,6 +2987,19 @@ export const POSRegister: React.FC = () => {
                           >
                             {item.name}
                           </div>
+                          {item.addons && item.addons.length > 0 && (
+                            <div className="space-y-0.5 mt-0.5 pl-1.5 border-l border-sky-300 dark:border-sky-700">
+                              {item.addons.map((ad, adIdx) => (
+                                <div
+                                  key={adIdx}
+                                  className="text-[9px] text-sky-700 dark:text-sky-400 truncate"
+                                >
+                                  + {ad.quantity > 1 ? `${ad.quantity}x ` : ""}{ad.name}{" "}
+                                  ({ad.priceUsd > 0 ? `+${formatMoneyUSD(ad.priceUsd * ad.quantity)}` : "Sin costo"})
+                                </div>
+                              ))}
+                            </div>
+                          )}
                           <div className="flex items-center gap-1 flex-wrap mt-0.5">
                             {item.presentationName && (
                               <span className="text-[9px] font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 px-1 py-0.2 rounded border border-emerald-200 dark:border-emerald-800">
@@ -5163,6 +5236,28 @@ export const POSRegister: React.FC = () => {
           } else {
             handleBarcodeOrSkuScan(prod.sku || prod.barcode || prod.name);
           }
+        }}
+      />
+      <ProductAddonsSelectModal
+        isOpen={addonsModalProduct !== null}
+        onClose={() => setAddonsModalProduct(null)}
+        productName={addonsModalProduct?.name || ""}
+        basePriceUsd={
+          pendingAddonsPres?.basePrice ?? addonsModalProduct?.priceUSD ?? 0
+        }
+        addons={addonsModalProduct?.addons || []}
+        onConfirm={(selectedAddons) => {
+          if (!addonsModalProduct) return;
+          applyCartItem(
+            addonsModalProduct,
+            pendingAddonsQty,
+            pendingAddonsPres,
+            false,
+            undefined,
+            false,
+            undefined,
+            selectedAddons,
+          );
         }}
       />
     </div>

@@ -24,6 +24,12 @@ interface KDSItem {
   quantity: number;
   station: PreparationStation;
   notes?: string;
+  addons?: Array<{
+    addonId: string;
+    name: string;
+    priceUsd: number;
+    quantity: number;
+  }>;
   status: ItemPreparationStatus;
   created_at: string;
   customer_name?: string;
@@ -396,6 +402,16 @@ export const KitchenDisplayView: React.FC = () => {
                             </span>
                             <div>
                               <div className="text-xs font-bold text-gray-100">{item.product_name}</div>
+                              {Array.isArray(item.addons) && item.addons.length > 0 && (
+                                <div className="mt-1 space-y-0.5 pl-2 border-l border-sky-500/60">
+                                  {item.addons.map((ad, adIdx) => (
+                                    <div key={adIdx} className="text-[11px] text-sky-300 font-medium">
+                                      + {ad.quantity > 1 ? `${ad.quantity}x ` : ''}{ad.name}{' '}
+                                      ({Number(ad.priceUsd) > 0 ? `+$${(Number(ad.priceUsd) * Number(ad.quantity)).toFixed(2)}` : 'Sin costo'})
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                               {item.customer_name && (
                                 <div className="text-[10px] text-indigo-300">
                                   Para: {item.customer_name}

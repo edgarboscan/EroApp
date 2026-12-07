@@ -1,4 +1,5 @@
 import { query } from '../../db';
+import { convertUnitQuantity } from '@ero/shared';
 import { RestaurantService } from '../restaurant/restaurant.service';
 import { ReceivablesService } from '../receivables/receivables.service';
 import { PayablesService } from '../payables/payables.service';
@@ -2374,6 +2375,186 @@ export class ReportsService {
       byMethod,
       byOrigin,
       movements: filteredMovements,
+      filters,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Reporte consolidado de Adicionales facturados y su consumo en inventario
+   */
+  static async getAddonsReport(
+    companyId: string,
+    filters: { startDate?: string; endDate?: string; branchId?: string; search?: string }
+  ) {
+    let sql = `
+      SELECT
+        sii.id as itemId,
+        sii.quantity as itemQuantity,
+        sii.addons_json as addonsJson,
+        si.id as invoiceId,
+        si.invoice_number as invoiceNumber,
+        si.created_at as invoiceDate,
+        b.name as branchName,
+        p.sku as soldProductSku,
+        p.name as soldProductName
+      FROM sales_invoice_items sii
+      INNER JOIN sales_invoices si ON si.id = sii.invoice_id
+      INNER JOIN products p ON p.id = sii.product_id
+      INNER JOIN branches b ON b.id = si.branch_id
+      WHERE b.company_id = ?
+        AND si.status != 'CANCELLED'
+        AND sii.addons_json IS NOT NULL
+    `;
+    const params: any[] = [companyId];
+
+    if (filters.startDate) {
+      sql += ` AND DATE(si.created_at) >= ?`;
+      params.push(filters.startDate);
+    }
+    if (filters.endDate) {
+      sql += ` AND DATE(si.created_at) <= ?`;
+      params.push(filters.endDate);
+    }
+    if (filters.branchId && filters.branchId !== 'all') {
+      sql += ` AND si.branch_id = ?`;
+      params.push(filters.branchId);
+    }
+    sql += ` ORDER BY si.created_at DESC`;
+
+    const [rows, addonCatalog] = await Promise.all([
+      query<any>(sql, params),
+      query<any>(
+        `SELECT a.id, a.name, a.ingredient_product_id as ingredientProductId,
+                a.ingredient_quantity as ingredientQuantity,
+                a.ingredient_unit_of_measure as ingredientUnitOfMeasure,
+                ing.name as ingredientName,
+                ing.unit_of_measure as ingredientBaseUnit
+         FROM product_addons a
+         LEFT JOIN products ing ON ing.id = a.ingredient_product_id
+         WHERE a.company_id = ?`,
+        [companyId]
+      ),
+    ]);
+
+    const addonInfoMap = new Map<string, any>();
+    for (const ac of addonCatalog) {
+      addonInfoMap.set(ac.id, ac);
+    }
+
+    const searchLower = filters.search?.trim().toLowerCase() || '';
+    const details: any[] = [];
+    const byAddonMap = new Map<string, any>();
+
+    for (const row of rows) {
+      let parsedAddons: any[] = [];
+      if (Array.isArray(row.addonsJson)) {
+        parsedAddons = row.addonsJson;
+      } else if (typeof row.addonsJson === 'string') {
+        try {
+          const p = JSON.parse(row.addonsJson);
+          if (Array.isArray(p)) parsedAddons = p;
+        } catch {
+          parsedAddons = [];
+        }
+      }
+
+      const itemQty = Number(row.itemQuantity || 1);
+      const dateStr = row.invoiceDate ? new Date(row.invoiceDate).toISOString().split('T')[0] : '';
+
+      for (const ad of parsedAddons) {
+        const addonQtyPerUnit = Number(ad.quantity || 1);
+        const totalAddonQty = Number((addonQtyPerUnit * itemQty).toFixed(2));
+        const unitPriceUsd = Number(ad.priceUsd || 0);
+        const totalUsd = Number((unitPriceUsd * totalAddonQty).toFixed(2));
+
+        const info = addonInfoMap.get(ad.addonId);
+        let deductedQty = 0;
+        let deductedUnit = '';
+        let ingredientDeductedDesc = 'Solo precio / nota';
+        if (info && info.ingredientProductId && info.ingredientQuantity) {
+          const rawQty = Number(info.ingredientQuantity) * totalAddonQty;
+          deductedUnit = info.ingredientBaseUnit || info.ingredientUnitOfMeasure || 'UND';
+          deductedQty = convertUnitQuantity(
+            rawQty,
+            info.ingredientUnitOfMeasure || deductedUnit,
+            deductedUnit
+          );
+          ingredientDeductedDesc = `${deductedQty} ${deductedUnit} de ${info.ingredientName || ''}`;
+        }
+
+        const detailRow = {
+          invoiceId: row.invoiceId,
+          invoiceNumber: row.invoiceNumber,
+          date: dateStr,
+          branchName: row.branchName || 'Principal',
+          soldProductSku: row.soldProductSku,
+          soldProductName: row.soldProductName,
+          itemQuantity: itemQty,
+          addonId: ad.addonId,
+          addonName: ad.name,
+          addonQuantity: totalAddonQty,
+          unitPriceUsd,
+          totalUsd,
+          ingredientDeductedDesc,
+        };
+
+        if (
+          searchLower &&
+          !detailRow.addonName.toLowerCase().includes(searchLower) &&
+          !detailRow.soldProductName.toLowerCase().includes(searchLower) &&
+          !detailRow.invoiceNumber.toLowerCase().includes(searchLower)
+        ) {
+          continue;
+        }
+
+        details.push(detailRow);
+
+        const key = ad.addonId || ad.name;
+        const prev = byAddonMap.get(key) || {
+          addonId: ad.addonId,
+          addonName: ad.name,
+          timesSelected: 0,
+          totalQuantitySold: 0,
+          totalRevenueUsd: 0,
+          freeCount: 0,
+          ingredientName: info?.ingredientName || null,
+          totalIngredientDeducted: 0,
+          ingredientUnit: deductedUnit || null,
+        };
+        prev.timesSelected += 1;
+        prev.totalQuantitySold = Number((prev.totalQuantitySold + totalAddonQty).toFixed(2));
+        prev.totalRevenueUsd = Number((prev.totalRevenueUsd + totalUsd).toFixed(2));
+        if (unitPriceUsd === 0) prev.freeCount += 1;
+        prev.totalIngredientDeducted = Number((prev.totalIngredientDeducted + deductedQty).toFixed(4));
+        byAddonMap.set(key, prev);
+      }
+    }
+
+    const byAddon = Array.from(byAddonMap.values()).sort(
+      (a, b) => b.totalQuantitySold - a.totalQuantitySold
+    );
+
+    const totalSelections = details.length;
+    const totalAddonQuantity = Number(
+      details.reduce((s, d) => s + Number(d.addonQuantity || 0), 0).toFixed(2)
+    );
+    const totalRevenueUsd = Number(
+      details.reduce((s, d) => s + Number(d.totalUsd || 0), 0).toFixed(2)
+    );
+    const freeSelectionsCount = details.filter((d) => Number(d.unitPriceUsd) === 0).length;
+
+    return {
+      summary: {
+        totalSelections,
+        totalAddonQuantity,
+        totalRevenueUsd,
+        freeSelectionsCount,
+        uniqueAddonsUsed: byAddon.length,
+        topAddonName: byAddon[0]?.addonName || 'N/A',
+      },
+      byAddon,
+      details,
       filters,
       generatedAt: new Date().toISOString(),
     };

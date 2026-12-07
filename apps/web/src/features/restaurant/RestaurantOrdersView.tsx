@@ -42,7 +42,12 @@ import type {
   RestaurantOrderItem,
   PreparationStation,
   RestaurantSettings,
+  SelectedAddonItem,
 } from '@ero/shared';
+import {
+  ProductAddonsSelectModal,
+  AssignableAddonOption,
+} from '../../components/pos/ProductAddonsSelectModal';
 
 interface RestaurantCashRegister {
   id: string;
@@ -66,6 +71,7 @@ interface RestaurantProduct {
   price_usd: number;
   price_ves: number;
   suggested_station: PreparationStation;
+  addons?: AssignableAddonOption[];
 }
 
 interface PresetNote {
@@ -498,9 +504,18 @@ export const RestaurantOrdersView: React.FC = () => {
     }
   };
 
+  const [addonsModalProduct, setAddonsModalProduct] = useState<RestaurantProduct | null>(null);
+
   // Agregar ítem de producto regular
-  const handleAddProductToOrder = async (product: RestaurantProduct) => {
+  const handleAddProductToOrder = async (
+    product: RestaurantProduct,
+    selectedAddons?: SelectedAddonItem[]
+  ) => {
     if (!activeOrder) return;
+    if (selectedAddons === undefined && product.addons && product.addons.length > 0) {
+      setAddonsModalProduct(product);
+      return;
+    }
     try {
       const res = await fetch(`/api/restaurant/orders/${activeOrder.id}/items`, {
         method: 'POST',
@@ -512,6 +527,7 @@ export const RestaurantOrdersView: React.FC = () => {
           sku: product.sku || null,
           quantity: 1,
           unit_price_usd: Number(product.price_usd) || 0,
+          addons: selectedAddons || [],
           station: product.suggested_station || 'KITCHEN',
           department_id: product.department_id || null,
           group_id: product.group_id || null,
@@ -1204,6 +1220,19 @@ export const RestaurantOrdersView: React.FC = () => {
                                 {item.product_name}
                               </span>
                             </div>
+                            {Array.isArray(item.addons) && item.addons.length > 0 && (
+                              <div className="space-y-0.5 mt-0.5 pl-2 border-l border-sky-300 dark:border-sky-700">
+                                {item.addons.map((ad, adIdx) => (
+                                  <div
+                                    key={adIdx}
+                                    className="text-[10px] text-sky-700 dark:text-sky-400"
+                                  >
+                                    + {ad.quantity > 1 ? `${ad.quantity}x ` : ""}{ad.name}{" "}
+                                    ({ad.priceUsd > 0 ? `+$${(ad.priceUsd * ad.quantity).toFixed(2)}` : "Sin costo"})
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                             <span className="text-[10px] text-gray-500 dark:text-gray-400">
                               {item.customer_name
                                 ? `${item.customer_name} • `
@@ -2477,6 +2506,18 @@ export const RestaurantOrdersView: React.FC = () => {
         selectionMode="any"
         title="Buscar Categoría en Comandas de Restaurante"
         subtitle="Seleccione el departamento o grupo para filtrar los productos del menú"
+      />
+
+      <ProductAddonsSelectModal
+        isOpen={addonsModalProduct !== null}
+        onClose={() => setAddonsModalProduct(null)}
+        productName={addonsModalProduct?.name || ''}
+        basePriceUsd={Number(addonsModalProduct?.price_usd || 0)}
+        addons={addonsModalProduct?.addons || []}
+        onConfirm={(selectedAddons) => {
+          if (!addonsModalProduct) return;
+          handleAddProductToOrder(addonsModalProduct, selectedAddons);
+        }}
       />
     </div>
   );

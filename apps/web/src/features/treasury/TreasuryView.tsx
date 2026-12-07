@@ -1630,6 +1630,25 @@ export const TreasuryView: React.FC = () => {
             />
           </div>
 
+          {(() => {
+            const selectedAcc = accounts.find((a) => a.id === movementForm.accountId);
+            const rate = liveRate > 0 ? liveRate : 1;
+            const amt = Number(movementForm.amount) || 0;
+            if (!selectedAcc || amt <= 0) return null;
+            const isUsd = selectedAcc.currency === "USD";
+            const eqValue = isUsd ? formatMoneyVES(amt * rate) : formatMoneyUSD(amt / rate);
+            return (
+              <div className="p-2.5 rounded-lg bg-neutral-100 dark:bg-neutral-800/70 border border-neutral-200 dark:border-neutral-700 flex items-center justify-between text-xs">
+                <span className="text-neutral-700 dark:text-neutral-300 font-medium">
+                  Equivalente en {isUsd ? "Bolívares (VES)" : "Dólares (USD)"} (Tasa BCV: {rate.toFixed(2)})
+                </span>
+                <span className="font-mono font-bold text-neutral-900 dark:text-neutral-100">
+                  {eqValue}
+                </span>
+              </div>
+            );
+          })()}
+
           <Input
             type="text"
             label="Referencia Bancaria"
@@ -2003,6 +2022,19 @@ export const TreasuryView: React.FC = () => {
               required
             />
           </div>
+
+          {payForm.amount > 0 && (
+            <div className="p-2.5 rounded-lg bg-neutral-100 dark:bg-neutral-800/70 border border-neutral-200 dark:border-neutral-700 flex items-center justify-between text-xs">
+              <span className="text-neutral-700 dark:text-neutral-300 font-medium">
+                Equivalente en {payForm.currency === "USD" ? "Bolívares (VES)" : "Dólares (USD)"} (Tasa: {(payForm.exchangeRate || liveRate || 1).toFixed(2)})
+              </span>
+              <span className="font-mono font-bold text-neutral-900 dark:text-neutral-100">
+                {payForm.currency === "USD"
+                  ? formatMoneyVES(payForm.amount * (payForm.exchangeRate || liveRate || 1))
+                  : formatMoneyUSD(payForm.amount / (payForm.exchangeRate || liveRate || 1))}
+              </span>
+            </div>
+          )}
 
           {/* Método y Referencia */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -721,6 +721,14 @@ export const MainLayout: React.FC = () => {
           category: "Restaurante",
         },
         {
+          label: "Reporte de Adicionales",
+          to: "/reports/addons",
+          icon: Layers,
+          module: "reports",
+          action: "sales",
+          category: "Restaurante",
+        },
+        {
           label: "Antigüedad Cartera (CxC)",
           to: "/reports/receivables",
           icon: TrendingUp,

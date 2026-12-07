@@ -16,7 +16,23 @@ import type {
   WaiterTipsSummary,
   RestaurantSettings,
   UpdateRestaurantSettingsInput,
+  SelectedAddonItem,
 } from '@ero/shared';
+import { adjustReservedStockWithRecipes } from '../inventory/inventoryDeduction.helper';
+
+function parseAddonsJson(raw: any): SelectedAddonItem[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
 
 export class RestaurantService {
   /**
@@ -355,6 +371,36 @@ export class RestaurantService {
     sql += ` ORDER BY p.name ASC LIMIT 200`;
 
     const rows = await query<any>(sql, params);
+    const productIds = rows.map((r: any) => r.id);
+    const addonsMap: Record<string, any[]> = {};
+
+    if (productIds.length > 0) {
+      const placeholders = productIds.map(() => '?').join(',');
+      const addonRows = await query<any>(
+        `SELECT paa.product_id as productId, paa.addon_id as addonId,
+                paa.override_price_usd as overridePriceUsd, paa.is_required as isRequired,
+                paa.max_quantity as maxQuantity,
+                a.name, a.description, a.price_usd as basePriceUsd, a.currency
+         FROM product_addon_assignments paa
+         INNER JOIN product_addons a ON a.id = paa.addon_id
+         WHERE paa.product_id IN (${placeholders}) AND a.is_active = 1
+         ORDER BY paa.sort_order ASC, a.name ASC`,
+        productIds
+      );
+      for (const ad of addonRows) {
+        if (!addonsMap[ad.productId]) addonsMap[ad.productId] = [];
+        addonsMap[ad.productId].push({
+          addonId: ad.addonId,
+          name: ad.name,
+          description: ad.description,
+          priceUsd: Number(ad.overridePriceUsd !== null ? ad.overridePriceUsd : ad.basePriceUsd || 0),
+          currency: ad.currency || 'USD',
+          isRequired: Boolean(ad.isRequired !== 0 && ad.isRequired !== false),
+          maxQuantity: Number(ad.maxQuantity || 1),
+        });
+      }
+    }
+
     return rows.map((r) => {
       const priceUsd = Number(r.price_usd);
       const priceVes = Number((priceUsd * exchangeRate).toFixed(2));
@@ -369,6 +415,7 @@ export class RestaurantService {
         group_name: r.group_name,
         price_usd: priceUsd,
         price_ves: priceVes,
+        addons: addonsMap[r.id] || [],
         suggested_station:
           r.group_name && /bebida|jugo|cerveza|coctel|cafe|bar/i.test(r.group_name)
             ? 'BAR'
@@ -596,6 +643,8 @@ export class RestaurantService {
         unit_price_ves: Number(i.unit_price_ves),
         subtotal_usd: Number(i.subtotal_usd),
         subtotal_ves: Number(i.subtotal_ves),
+        addons_total_usd: Number(i.addons_total_usd || 0),
+        addons: parseAddonsJson(i.addons_json),
       })),
       payments: payments.map((p) => ({
         ...p,
@@ -665,10 +714,17 @@ export class RestaurantService {
 
       const exRate = Number(order.exchange_rate) || 1.0;
       const qty = Number(input.quantity) || 1.0;
-      const unitUsd = Number(input.unit_price_usd) || 0.0;
+      const addons: SelectedAddonItem[] = Array.isArray(input.addons) ? input.addons : [];
+      const addonsPerUnitUsd = addons.reduce(
+        (sum, a) => sum + Number(a.priceUsd || 0) * Number(a.quantity || 1),
+        0
+      );
+      const baseUnitUsd = Number(input.unit_price_usd) || 0.0;
+      const unitUsd = Number((baseUnitUsd + addonsPerUnitUsd).toFixed(2));
       const unitVes = Number((unitUsd * exRate).toFixed(2));
       const subtotalUsd = Number((qty * unitUsd).toFixed(2));
       const subtotalVes = Number((qty * unitVes).toFixed(2));
+      const addonsTotalUsd = Number((qty * addonsPerUnitUsd).toFixed(2));
 
       // Guardar nota preestablecida si se solicitó
       if (input.save_as_preset_note && input.notes && input.notes.trim()) {
@@ -693,9 +749,9 @@ export class RestaurantService {
       await conn.query(
         `INSERT INTO restaurant_order_items 
           (id, order_id, order_customer_id, product_id, product_name, sku, quantity, 
-           unit_price_usd, unit_price_ves, subtotal_usd, subtotal_ves, station, notes, 
-           status, department_id, group_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
+           unit_price_usd, unit_price_ves, subtotal_usd, subtotal_ves, addons_total_usd,
+           station, notes, addons_json, status, department_id, group_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
         [
           itemId,
           orderId,
@@ -708,39 +764,24 @@ export class RestaurantService {
           unitVes,
           subtotalUsd,
           subtotalVes,
+          addonsTotalUsd,
           input.station || 'KITCHEN',
           input.notes || null,
+          addons.length > 0 ? JSON.stringify(addons) : null,
           input.department_id || null,
           input.group_id || null,
         ]
       );
 
-      // Reservar inventario en el depósito correspondiente si el producto existe en catálogo y maneja inventario
+      // Reservar inventario en el depósito correspondiente (soportando productos compuestos/recetas y UOM)
       if (productId) {
-        const [prodRow]: any = await conn.query(
-          `SELECT tracks_inventory FROM products WHERE id = ?`,
-          [productId]
+        const [whRows]: any = await conn.query(
+          `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 ORDER BY is_default DESC LIMIT 1`,
+          [order.branch_id]
         );
-        const tracksInventory = prodRow.length > 0
-          ? Boolean(prodRow[0].tracks_inventory !== 0 && prodRow[0].tracks_inventory !== false)
-          : true;
-
-        if (tracksInventory) {
-          const [whRows]: any = await conn.query(
-            `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 ORDER BY is_default DESC LIMIT 1`,
-            [order.branch_id]
-          );
-          const warehouseId = whRows.length > 0 ? whRows[0].id : null;
-          if (warehouseId) {
-            await conn.query(
-              `INSERT INTO product_stocks (product_id, warehouse_id, current_stock, reserved_stock, last_movement_at)
-               VALUES (?, ?, 0.00, ?, CURRENT_TIMESTAMP())
-               ON DUPLICATE KEY UPDATE 
-                 reserved_stock = reserved_stock + ?,
-                 last_movement_at = CURRENT_TIMESTAMP()`,
-              [productId, warehouseId, qty, qty]
-            );
-          }
+        const warehouseId = whRows.length > 0 ? whRows[0].id : null;
+        if (warehouseId) {
+          await adjustReservedStockWithRecipes(conn, companyId, warehouseId, productId, qty, 1);
         }
       }
 
@@ -762,7 +803,7 @@ export class RestaurantService {
   ) {
     return withTransaction(async (conn) => {
       const [itemRows]: any = await conn.query(
-        `SELECT i.*, o.branch_id 
+        `SELECT i.*, o.branch_id, o.company_id 
          FROM restaurant_order_items i
          INNER JOIN restaurant_orders o ON i.order_id = o.id
          WHERE i.id = ? FOR UPDATE`,
@@ -783,32 +824,23 @@ export class RestaurantService {
 
         // Ajustar reserva de inventario si cambió la cantidad
         if (item.product_id) {
-          const [prodRow]: any = await conn.query(
-            `SELECT tracks_inventory FROM products WHERE id = ?`,
-            [item.product_id]
-          );
-          const tracksInventory = prodRow.length > 0
-            ? Boolean(prodRow[0].tracks_inventory !== 0 && prodRow[0].tracks_inventory !== false)
-            : true;
-
-          if (tracksInventory) {
-            const oldQty = Number(item.quantity);
-            const diff = qty - oldQty;
-            if (diff !== 0) {
-              const [whRows]: any = await conn.query(
-                `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 ORDER BY is_default DESC LIMIT 1`,
-                [item.branch_id]
+          const oldQty = Number(item.quantity);
+          const diff = qty - oldQty;
+          if (diff !== 0) {
+            const [whRows]: any = await conn.query(
+              `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 ORDER BY is_default DESC LIMIT 1`,
+              [item.branch_id]
+            );
+            const warehouseId = whRows.length > 0 ? whRows[0].id : null;
+            if (warehouseId) {
+              await adjustReservedStockWithRecipes(
+                conn,
+                item.company_id,
+                warehouseId,
+                item.product_id,
+                Math.abs(diff),
+                diff > 0 ? 1 : -1
               );
-              const warehouseId = whRows.length > 0 ? whRows[0].id : null;
-              if (warehouseId) {
-                await conn.query(
-                  `UPDATE product_stocks 
-                   SET reserved_stock = GREATEST(0, reserved_stock + ?),
-                       last_movement_at = CURRENT_TIMESTAMP()
-                   WHERE product_id = ? AND warehouse_id = ?`,
-                  [diff, item.product_id, warehouseId]
-                );
-              }
             }
           }
         }
@@ -839,7 +871,7 @@ export class RestaurantService {
   static async removeOrderItem(itemId: string) {
     return withTransaction(async (conn) => {
       const [itemRows]: any = await conn.query(
-        `SELECT i.*, o.branch_id 
+        `SELECT i.*, o.branch_id, o.company_id 
          FROM restaurant_order_items i
          INNER JOIN restaurant_orders o ON i.order_id = o.id
          WHERE i.id = ? FOR UPDATE`,
@@ -849,31 +881,22 @@ export class RestaurantService {
       const item = itemRows[0];
       const orderId = item.order_id;
 
-      // Liberar stock reservado del almacén si el producto maneja inventario
+      // Liberar stock reservado del almacén si el producto maneja inventario o receta
       if (item.product_id) {
-        const [prodRow]: any = await conn.query(
-          `SELECT tracks_inventory FROM products WHERE id = ?`,
-          [item.product_id]
+        const [whRows]: any = await conn.query(
+          `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 ORDER BY is_default DESC LIMIT 1`,
+          [item.branch_id]
         );
-        const tracksInventory = prodRow.length > 0
-          ? Boolean(prodRow[0].tracks_inventory !== 0 && prodRow[0].tracks_inventory !== false)
-          : true;
-
-        if (tracksInventory) {
-          const [whRows]: any = await conn.query(
-            `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 ORDER BY is_default DESC LIMIT 1`,
-            [item.branch_id]
+        const warehouseId = whRows.length > 0 ? whRows[0].id : null;
+        if (warehouseId) {
+          await adjustReservedStockWithRecipes(
+            conn,
+            item.company_id,
+            warehouseId,
+            item.product_id,
+            Number(item.quantity),
+            -1
           );
-          const warehouseId = whRows.length > 0 ? whRows[0].id : null;
-          if (warehouseId) {
-            await conn.query(
-              `UPDATE product_stocks 
-               SET reserved_stock = GREATEST(0, reserved_stock - ?),
-                   last_movement_at = CURRENT_TIMESTAMP()
-               WHERE product_id = ? AND warehouse_id = ?`,
-              [Number(item.quantity), item.product_id, warehouseId]
-            );
-          }
         }
       }
 
@@ -937,7 +960,8 @@ export class RestaurantService {
     let sql = `
       SELECT 
         i.id, i.order_id, i.order_customer_id, i.product_name, i.sku, i.quantity,
-        i.station, i.notes, i.status, i.created_at,
+        i.unit_price_usd, i.subtotal_usd, i.addons_total_usd,
+        i.station, i.notes, i.addons_json, i.status, i.created_at,
         c.customer_name,
         o.order_number, o.waiter_id, o.waiter_name,
         t.id AS table_id, t.table_number, t.name AS table_name, t.zone
@@ -970,6 +994,10 @@ export class RestaurantService {
     return rows.map((r) => ({
       ...r,
       quantity: Number(r.quantity),
+      unit_price_usd: Number(r.unit_price_usd || 0),
+      subtotal_usd: Number(r.subtotal_usd || 0),
+      addons_total_usd: Number(r.addons_total_usd || 0),
+      addons: parseAddonsJson(r.addons_json),
     }));
   }
 
@@ -1618,6 +1646,8 @@ export class RestaurantService {
           unit_price_ves: Number(it.unit_price_ves),
           subtotal_usd: Number(it.subtotal_usd),
           subtotal_ves: Number(it.subtotal_ves),
+          addons_total_usd: Number(it.addons_total_usd || 0),
+          addons: parseAddonsJson(it.addons_json),
         })),
       payments: payments
         .filter((p: any) => p.order_id === o.id)
@@ -1633,11 +1663,12 @@ export class RestaurantService {
   static async markOrderAsInvoiced(orderId: string, invoiceId?: string) {
     return withTransaction(async (conn) => {
       const [orderRows]: any = await conn.query(
-        `SELECT branch_id FROM restaurant_orders WHERE id = ? FOR UPDATE`,
+        `SELECT branch_id, company_id FROM restaurant_orders WHERE id = ? FOR UPDATE`,
         [orderId]
       );
       if (orderRows.length > 0) {
         const branchId = orderRows[0].branch_id;
+        const companyId = orderRows[0].company_id;
         const [whRows]: any = await conn.query(
           `SELECT id FROM warehouses WHERE branch_id = ? AND is_active = 1 ORDER BY is_default DESC LIMIT 1`,
           [branchId]
@@ -1645,23 +1676,20 @@ export class RestaurantService {
         const warehouseId = whRows.length > 0 ? whRows[0].id : null;
         if (warehouseId) {
           const [items]: any = await conn.query(
-            `SELECT roi.product_id, roi.quantity, p.tracks_inventory 
+            `SELECT roi.product_id, roi.quantity
              FROM restaurant_order_items roi
-             INNER JOIN products p ON roi.product_id = p.id
              WHERE roi.order_id = ? AND roi.product_id IS NOT NULL`,
             [orderId]
           );
           for (const item of items) {
-            const tracksInventory = Boolean(item.tracks_inventory !== 0 && item.tracks_inventory !== false);
-            if (tracksInventory) {
-              await conn.query(
-                `UPDATE product_stocks 
-                 SET reserved_stock = GREATEST(0, reserved_stock - ?),
-                     last_movement_at = CURRENT_TIMESTAMP()
-                 WHERE product_id = ? AND warehouse_id = ?`,
-                [Number(item.quantity), item.product_id, warehouseId]
-              );
-            }
+            await adjustReservedStockWithRecipes(
+              conn,
+              companyId,
+              warehouseId,
+              item.product_id,
+              Number(item.quantity),
+              -1
+            );
           }
         }
       }

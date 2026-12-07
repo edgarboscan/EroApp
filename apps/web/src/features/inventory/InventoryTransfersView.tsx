@@ -32,6 +32,9 @@ import {
   Calendar,
   Lock,
   Info,
+  ClipboardList,
+  Ban,
+  FileUp,
 } from 'lucide-react';
 import { ProductSearchModal } from '../../components/search';
 import { toast } from 'sonner';
@@ -115,18 +118,62 @@ export interface CatalogProduct {
   costPrice?: number;
 }
 
+export interface TransferRequestItem {
+  id: string;
+  requestId: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unitOfMeasure?: string;
+  quantityRequested: number;
+  notes?: string | null;
+  originAvailableStock: number;
+}
+
+export interface TransferRequestRecord {
+  id: string;
+  requestNumber: string;
+  requestType: 'BRANCH_TRANSFER' | 'INTERNAL_WAREHOUSE';
+  originBranchId: string;
+  originBranchName: string;
+  originWarehouseId: string;
+  originWarehouseName: string;
+  destinationBranchId: string;
+  destinationBranchName: string;
+  destinationWarehouseId: string;
+  destinationWarehouseName: string;
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  status: 'PENDING' | 'CONVERTED' | 'CANCELLED';
+  convertedTransferId?: string | null;
+  convertedTransferNumber?: string | null;
+  notes?: string | null;
+  createdAt: string;
+  requestedByName?: string | null;
+  items: TransferRequestItem[];
+}
+
 export const InventoryTransfersView: React.FC = () => {
   const { activeBranchId, token, user } = useAuthStore();
   const [transfers, setTransfers] = useState<TransferRecord[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // Tabs de dirección de flujo
+  // Tabs de dirección de flujo y vista principal
+  const [viewMode, setViewMode] = useState<'TRANSFERS' | 'REQUESTS'>('TRANSFERS');
   const [directionTab, setDirectionTab] = useState<'ALL' | 'OUTGOING' | 'INCOMING'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'IN_TRANSIT' | 'RECEIVED'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Solicitudes de transferencia / traslado
+  const [transferRequests, setTransferRequests] = useState<TransferRequestRecord[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState(false);
+  const [requestStatusFilter, setRequestStatusFilter] = useState<'ALL' | 'PENDING' | 'CONVERTED' | 'CANCELLED'>('ALL');
+  const [sourceRequestId, setSourceRequestId] = useState<string | null>(null);
+  const [sourceRequestNumber, setSourceRequestNumber] = useState<string | null>(null);
+  const requestJsonInputRef = useRef<HTMLInputElement>(null);
+
   // Modales
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showRequestModal, setShowRequestModal] = useState(false);
   const [showReceiveModal, setShowReceiveModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showEmailModal, setShowEmailModal] = useState(false);
@@ -188,6 +235,25 @@ export const InventoryTransfersView: React.FC = () => {
   const [newNotes, setNewNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Form State: Nueva Solicitud
+  const [reqOriginBranchId, setReqOriginBranchId] = useState<string>(activeBranchId || '');
+  const [reqOriginWarehouseId, setReqOriginWarehouseId] = useState<string>('');
+  const [reqDestBranchId, setReqDestBranchId] = useState<string>('');
+  const [reqDestWarehouseId, setReqDestWarehouseId] = useState<string>('');
+  const [reqPriority, setReqPriority] = useState<'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'>('NORMAL');
+  const [reqNotes, setReqNotes] = useState('');
+  const [reqProductId, setReqProductId] = useState('');
+  const [reqQuantity, setReqQuantity] = useState<number>(1);
+  const [reqItemNotes, setReqItemNotes] = useState('');
+  const [reqItems, setReqItems] = useState<{
+    productId: string;
+    sku: string;
+    productName: string;
+    quantityRequested: number;
+    notes?: string;
+  }[]>([]);
+  const [submittingRequest, setSubmittingRequest] = useState(false);
+
   // Reception state
   const [receiveSecuritySealVerified, setReceiveSecuritySealVerified] = useState<boolean>(true);
   const [receiveNotes, setReceiveNotes] = useState('');
@@ -235,7 +301,10 @@ export const InventoryTransfersView: React.FC = () => {
               costPrice: Number(p.costPrice ?? 0),
             }));
             setCatalog(mapped);
-            if (mapped.length > 0) setNewProductId(mapped[0].id);
+            if (mapped.length > 0) {
+              setNewProductId(mapped[0].id);
+              setReqProductId(mapped[0].id);
+            }
           }
         }
 
@@ -247,18 +316,22 @@ export const InventoryTransfersView: React.FC = () => {
             const currentBranch = bJson.data.find((b: BranchItem) => b.id === activeBranchId) || bJson.data[0];
             if (currentBranch) {
               setOriginBranchId(currentBranch.id);
+              setReqOriginBranchId(currentBranch.id);
               if (currentBranch.warehouses?.length > 0) {
                 setOriginWarehouseId(currentBranch.warehouses[0].id);
+                setReqOriginWarehouseId(currentBranch.warehouses[0].id);
               }
               // Set another branch as destination default
               const otherBranch = bJson.data.find((b: BranchItem) => b.id !== currentBranch.id) || currentBranch;
               setDestinationBranchId(otherBranch.id);
+              setReqDestBranchId(otherBranch.id);
               if (otherBranch.warehouses?.length > 0) {
-                setDestinationWarehouseId(
+                const defaultDestWh =
                   otherBranch.id === currentBranch.id && otherBranch.warehouses.length > 1
                     ? otherBranch.warehouses[1].id
-                    : otherBranch.warehouses[0].id
-                );
+                    : otherBranch.warehouses[0].id;
+                setDestinationWarehouseId(defaultDestWh);
+                setReqDestWarehouseId(defaultDestWh);
               }
             }
           }
@@ -315,10 +388,46 @@ export const InventoryTransfersView: React.FC = () => {
     return b ? b.warehouses : [];
   }, [branches, destinationBranchId]);
 
+  const reqOriginWarehouses = useMemo(() => {
+    const b = branches.find((br) => br.id === reqOriginBranchId);
+    return b ? b.warehouses : [];
+  }, [branches, reqOriginBranchId]);
+
+  const reqDestWarehouses = useMemo(() => {
+    const b = branches.find((br) => br.id === reqDestBranchId);
+    return b ? b.warehouses : [];
+  }, [branches, reqDestBranchId]);
+
+  const reqIsSameBranch = Boolean(reqOriginBranchId && reqDestBranchId && reqOriginBranchId === reqDestBranchId);
+
   // Fetch transfers list
   useEffect(() => {
     fetchTransfers();
   }, [activeBranchId, statusFilter, directionTab]);
+
+  useEffect(() => {
+    fetchTransferRequests();
+  }, [token, requestStatusFilter]);
+
+  const fetchTransferRequests = async () => {
+    setLoadingRequests(true);
+    try {
+      const params = new URLSearchParams();
+      if (requestStatusFilter !== 'ALL') params.append('status', requestStatusFilter);
+      const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+      const res = await fetch(`/api/inventory/transfer-requests?${params.toString()}`, { headers });
+      if (res.ok) {
+        const json = await res.json();
+        setTransferRequests(json.success && Array.isArray(json.data) ? json.data : []);
+      } else {
+        setTransferRequests([]);
+      }
+    } catch {
+      setTransferRequests([]);
+    } finally {
+      setLoadingRequests(false);
+    }
+  };
 
   const fetchTransfers = async () => {
     setLoading(true);
@@ -496,6 +605,7 @@ export const InventoryTransfersView: React.FC = () => {
           destinationBranchId,
           destinationWarehouseId,
           transferType: isSameBranch ? 'INTERNAL_WAREHOUSE' : transferType,
+          sourceRequestId: sourceRequestId || undefined,
           carrierName: carrierName || undefined,
           carrierRif: carrierRif || undefined,
           driverName: driverName || undefined,
@@ -528,7 +638,10 @@ export const InventoryTransfersView: React.FC = () => {
       setShowCreateModal(false);
       setItems([]);
       setTransferNotes('');
+      setSourceRequestId(null);
+      setSourceRequestNumber(null);
       fetchTransfers();
+      fetchTransferRequests();
 
       // Open PDF viewer immediately
       if (json.data?.id) {
@@ -922,6 +1035,336 @@ export const InventoryTransfersView: React.FC = () => {
     },
   ];
 
+  // ==========================================
+  // Handlers de Solicitudes de Transferencia / Traslado
+  // ==========================================
+  const handleAddReqItem = () => {
+    const prod = catalog.find((p) => p.id === reqProductId);
+    if (!prod) return;
+    if (reqQuantity <= 0) {
+      toast.error('La cantidad solicitada debe ser mayor a 0');
+      return;
+    }
+    const existing = reqItems.find((i) => i.productId === prod.id);
+    if (existing) {
+      setReqItems((prev) =>
+        prev.map((i) =>
+          i.productId === prod.id
+            ? { ...i, quantityRequested: i.quantityRequested + reqQuantity, notes: reqItemNotes || i.notes }
+            : i
+        )
+      );
+    } else {
+      setReqItems((prev) => [
+        ...prev,
+        {
+          productId: prod.id,
+          sku: prod.sku,
+          productName: prod.name,
+          quantityRequested: reqQuantity,
+          notes: reqItemNotes || undefined,
+        },
+      ]);
+    }
+    setReqQuantity(1);
+    setReqItemNotes('');
+  };
+
+  const handleCreateRequest = async () => {
+    if (!reqOriginBranchId || !reqOriginWarehouseId || !reqDestBranchId || !reqDestWarehouseId) {
+      toast.error('Debe seleccionar sucursal y depósito de origen y destino');
+      return;
+    }
+    if (reqOriginWarehouseId === reqDestWarehouseId) {
+      toast.error('El depósito de origen y destino no pueden ser el mismo');
+      return;
+    }
+    if (reqItems.length === 0) {
+      toast.error('Debe agregar al menos un producto a la solicitud');
+      return;
+    }
+
+    setSubmittingRequest(true);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
+      const res = await fetch('/api/inventory/transfer-requests', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          originBranchId: reqOriginBranchId,
+          originWarehouseId: reqOriginWarehouseId,
+          destinationBranchId: reqDestBranchId,
+          destinationWarehouseId: reqDestWarehouseId,
+          requestType: reqIsSameBranch ? 'INTERNAL_WAREHOUSE' : 'BRANCH_TRANSFER',
+          priority: reqPriority,
+          notes: reqNotes || undefined,
+          items: reqItems.map((i) => ({
+            productId: i.productId,
+            quantityRequested: i.quantityRequested,
+            notes: i.notes || undefined,
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Error al registrar la solicitud');
+      }
+      toast.success(`Solicitud ${json.data.requestNumber} creada sin descontar inventario`);
+      setShowRequestModal(false);
+      setReqItems([]);
+      setReqNotes('');
+      setViewMode('REQUESTS');
+      fetchTransferRequests();
+    } catch (err: any) {
+      toast.error(err.message || 'No se pudo crear la solicitud');
+    } finally {
+      setSubmittingRequest(false);
+    }
+  };
+
+  const handleCancelRequest = async (req: TransferRequestRecord) => {
+    const confirmed = await showConfirmQuestion({
+      title: `¿Anular solicitud ${req.requestNumber}?`,
+      text: 'Esta acción marcará la solicitud como anulada y no podrá ser importada a un traslado.',
+      confirmButtonText: 'Sí, anular',
+      cancelButtonText: 'Volver',
+    });
+    if (!confirmed) return;
+
+    try {
+      const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+      const res = await fetch(`/api/inventory/transfer-requests/${req.id}/cancel`, {
+        method: 'POST',
+        headers,
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Error al anular solicitud');
+      }
+      toast.success(`Solicitud ${req.requestNumber} anulada`);
+      fetchTransferRequests();
+    } catch (err: any) {
+      toast.error(err.message || 'No se pudo anular la solicitud');
+    }
+  };
+
+  const handleImportRequestToTransfer = (req: TransferRequestRecord) => {
+    setSourceRequestId(req.id);
+    setSourceRequestNumber(req.requestNumber);
+    setOriginBranchId(req.originBranchId);
+    setOriginWarehouseId(req.originWarehouseId);
+    setDestinationBranchId(req.destinationBranchId);
+    setDestinationWarehouseId(req.destinationWarehouseId);
+    setTransferType(req.requestType);
+    setTransferNotes(req.notes ? `[Solicitud ${req.requestNumber}] ${req.notes}` : `Importado desde solicitud ${req.requestNumber}`);
+    setItems(
+      req.items.map((it) => ({
+        productId: it.productId,
+        sku: it.productSku,
+        productName: it.productName,
+        quantity: Number(it.quantityRequested),
+        unitCost: 0,
+        notes: it.notes || undefined,
+      }))
+    );
+    setCreateStepTab('ROUTE');
+    setShowCreateModal(true);
+    toast.success(`Solicitud ${req.requestNumber} importada. Revise la ruta y confirme para descontar inventario.`);
+  };
+
+  const handleExportRequestJson = (req: TransferRequestRecord) => {
+    const payload = {
+      type: 'ERO_TRANSFER_REQUEST',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      ...req,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `solicitud_${req.requestNumber}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportRequestJsonFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        if (!parsed.originWarehouseId || !parsed.destinationWarehouseId || !Array.isArray(parsed.items)) {
+          toast.error('Archivo de solicitud inválido');
+          return;
+        }
+        const matchedExisting = parsed.id ? transferRequests.find((r) => r.id === parsed.id && r.status === 'PENDING') : null;
+        setSourceRequestId(matchedExisting ? matchedExisting.id : null);
+        setSourceRequestNumber(parsed.requestNumber || file.name);
+        if (parsed.originBranchId) setOriginBranchId(parsed.originBranchId);
+        setOriginWarehouseId(parsed.originWarehouseId);
+        if (parsed.destinationBranchId) setDestinationBranchId(parsed.destinationBranchId);
+        setDestinationWarehouseId(parsed.destinationWarehouseId);
+        setTransferType(parsed.requestType === 'INTERNAL_WAREHOUSE' ? 'INTERNAL_WAREHOUSE' : 'BRANCH_TRANSFER');
+        setTransferNotes(parsed.notes || `Importado desde archivo ${file.name}`);
+        setItems(
+          parsed.items.map((it: any) => ({
+            productId: it.productId,
+            sku: it.productSku || it.sku || '',
+            productName: it.productName || '',
+            quantity: Number(it.quantityRequested ?? it.quantity ?? 1),
+            unitCost: 0,
+            notes: it.notes || undefined,
+          }))
+        );
+        toast.success(`Archivo "${file.name}" cargado en el formulario de traslado`);
+      } catch {
+        toast.error('No se pudo leer el archivo JSON de solicitud');
+      } finally {
+        e.target.value = '';
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const pendingRequestsCount = useMemo(
+    () => transferRequests.filter((r) => r.status === 'PENDING').length,
+    [transferRequests]
+  );
+
+  const filteredRequests = useMemo(() => {
+    if (!searchQuery.trim()) return transferRequests;
+    const q = searchQuery.toLowerCase().trim();
+    return transferRequests.filter(
+      (r) =>
+        r.requestNumber.toLowerCase().includes(q) ||
+        r.originBranchName.toLowerCase().includes(q) ||
+        r.destinationBranchName.toLowerCase().includes(q) ||
+        r.originWarehouseName.toLowerCase().includes(q) ||
+        r.destinationWarehouseName.toLowerCase().includes(q) ||
+        r.notes?.toLowerCase().includes(q)
+    );
+  }, [transferRequests, searchQuery]);
+
+  const requestColumns: Column<TransferRequestRecord>[] = [
+    {
+      header: 'N° Solicitud',
+      accessorKey: 'requestNumber',
+      cell: (r) => (
+        <div className="flex flex-col">
+          <span className="font-mono text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+            {r.requestNumber}
+          </span>
+          <span className="text-[11px] text-neutral-500">
+            {new Date(r.createdAt).toLocaleDateString('es-VE')}
+          </span>
+        </div>
+      ),
+    },
+    {
+      header: 'Tipo & Prioridad',
+      accessorKey: 'requestType',
+      cell: (r) => (
+        <div className="flex flex-col gap-1">
+          <Badge variant={r.requestType === 'INTERNAL_WAREHOUSE' ? 'neutral' : 'info'}>
+            {r.requestType === 'INTERNAL_WAREHOUSE' ? 'Traslado Interno' : 'Entre Sucursales'}
+          </Badge>
+          <span className="text-[11px] text-neutral-500 font-medium">Prioridad: {r.priority}</span>
+        </div>
+      ),
+    },
+    {
+      header: 'Ruta (Origen -> Destino)',
+      accessorKey: 'originBranchName',
+      cell: (r) => (
+        <div className="flex flex-col text-xs">
+          <span className="text-neutral-700 dark:text-neutral-300">
+            <strong>De:</strong> {r.originBranchName} ({r.originWarehouseName})
+          </span>
+          <span className="text-neutral-500">
+            <strong>A:</strong> {r.destinationBranchName} ({r.destinationWarehouseName})
+          </span>
+        </div>
+      ),
+    },
+    {
+      header: 'Ítems',
+      accessorKey: 'items',
+      cell: (r) => (
+        <div className="text-xs">
+          <span className="font-semibold">{r.items.length} producto(s)</span>
+          <span className="block text-[11px] text-neutral-500 truncate max-w-[180px]">
+            {r.items.map((i) => `${i.productSku} (${i.quantityRequested})`).join(', ')}
+          </span>
+        </div>
+      ),
+    },
+    {
+      header: 'Estado',
+      accessorKey: 'status',
+      cell: (r) => {
+        if (r.status === 'PENDING') {
+          return <Badge variant="warning">Pendiente</Badge>;
+        }
+        if (r.status === 'CONVERTED') {
+          return (
+            <div className="flex flex-col">
+              <Badge variant="success">Importada</Badge>
+              {r.convertedTransferNumber && (
+                <span className="text-[11px] font-mono text-neutral-500 mt-0.5">{r.convertedTransferNumber}</span>
+              )}
+            </div>
+          );
+        }
+        return <Badge variant="danger">Anulada</Badge>;
+      },
+    },
+    {
+      header: 'Acciones',
+      accessorKey: 'id',
+      cell: (r) => (
+        <div className="flex items-center gap-1">
+          {r.status === 'PENDING' && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => handleImportRequestToTransfer(r)}
+                className="rounded-lg text-xs flex items-center gap-1 text-blue-600 dark:text-blue-400 border-blue-300 dark:border-blue-800"
+                title="Importar solicitud para despachar traslado y descontar inventario"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                <span>Importar a Traslado</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => handleCancelRequest(r)}
+                className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700"
+                title="Anular solicitud"
+              >
+                <Ban className="w-4 h-4" />
+              </Button>
+            </>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => handleExportRequestJson(r)}
+            className="p-1.5 rounded-lg text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+            title="Exportar solicitud (.json)"
+          >
+            <Download className="w-4 h-4" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6 max-w-7xl mx-auto w-full">
       {/* Header */}
@@ -945,6 +1388,17 @@ export const InventoryTransfersView: React.FC = () => {
           <Button
             variant="outline"
             size="sm"
+            onClick={() => setShowRequestModal(true)}
+            className="rounded-lg flex items-center gap-1.5"
+            title="Crear solicitud de transferencia o traslado sin descontar stock"
+          >
+            <ClipboardList className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span>Nueva Solicitud</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setShowImportModal(true)}
             className="rounded-lg flex items-center gap-1.5"
             title="Cargar archivo .ero recibido de otra sucursal"
@@ -957,6 +1411,8 @@ export const InventoryTransfersView: React.FC = () => {
             variant="outline"
             size="sm"
             onClick={() => {
+              setSourceRequestId(null);
+              setSourceRequestNumber(null);
               setCreateStepTab('ROUTE');
               setShowCreateModal(true);
             }}
@@ -967,6 +1423,37 @@ export const InventoryTransfersView: React.FC = () => {
             <span>Nueva Transferencia</span>
           </Button>
         </div>
+      </div>
+
+      {/* View Mode Switcher: Traslados vs Solicitudes */}
+      <div className="flex items-center gap-2 bg-neutral-100 dark:bg-neutral-800/80 p-1 rounded-lg w-fit">
+        <button
+          type="button"
+          onClick={() => setViewMode('TRANSFERS')}
+          className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors ${
+            viewMode === 'TRANSFERS'
+              ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-sm'
+              : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400'
+          }`}
+        >
+          <Truck className="w-4 h-4" />
+          <span>Traslados y Transferencias</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('REQUESTS')}
+          className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors ${
+            viewMode === 'REQUESTS'
+              ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-sm'
+              : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400'
+          }`}
+        >
+          <ClipboardList className="w-4 h-4" />
+          <span>Solicitudes</span>
+          {pendingRequestsCount > 0 && (
+            <Badge variant="warning">{pendingRequestsCount}</Badge>
+          )}
+        </button>
       </div>
 
       {/* KPI Cards */}
@@ -1024,8 +1511,62 @@ export const InventoryTransfersView: React.FC = () => {
         </Card>
       </div>
 
-      {/* Tabs and Filters Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-neutral-200 dark:border-neutral-800 pb-3">
+      {viewMode === 'REQUESTS' ? (
+        <>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-neutral-200 dark:border-neutral-800 pb-3">
+            <div className="flex items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
+              <Info className="w-4 h-4 text-amber-500" />
+              <span>
+                Las solicitudes no descuentan inventario. Impórtalas a un traslado o transferencia para despachar la mercancía.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="relative min-w-[220px]">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar solicitud, sucursal..."
+                  className="w-full pl-9 pr-3 py-1.5 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs focus:outline-none focus-visible:ring-2"
+                />
+              </div>
+              <select
+                value={requestStatusFilter}
+                onChange={(e) => setRequestStatusFilter(e.target.value as 'ALL' | 'PENDING' | 'CONVERTED' | 'CANCELLED')}
+                className="px-3 py-1.5 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs focus:outline-none"
+              >
+                <option value="ALL">Todos los Estados</option>
+                <option value="PENDING">Pendientes</option>
+                <option value="CONVERTED">Importadas a Traslado</option>
+                <option value="CANCELLED">Anuladas</option>
+              </select>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={fetchTransferRequests}
+                disabled={loadingRequests}
+                className="rounded-lg p-2"
+                title="Refrescar solicitudes"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingRequests ? 'animate-spin' : ''}`} />
+              </Button>
+            </div>
+          </div>
+
+          <Card className="border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-hidden">
+            <DataTable
+              columns={requestColumns}
+              data={filteredRequests}
+              isLoading={loadingRequests}
+              emptyMessage="No hay solicitudes registradas. Crea una nueva solicitud para planificar traslados entre depósitos o sucursales."
+            />
+          </Card>
+        </>
+      ) : (
+        <>
+          {/* Tabs and Filters Bar */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-neutral-200 dark:border-neutral-800 pb-3">
         {/* Direction Tabs */}
         <div className="flex items-center gap-1 bg-neutral-100 dark:bg-neutral-800 p-1 rounded-lg">
           <button
@@ -1100,13 +1641,15 @@ export const InventoryTransfersView: React.FC = () => {
 
       {/* Main Table */}
       <Card className="border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-hidden">
-        <DataTable
-          columns={columns}
-          data={filteredTransfers}
-          isLoading={loading}
-          emptyMessage="No se encontraron transferencias con los filtros seleccionados"
-        />
-      </Card>
+          <DataTable
+            columns={columns}
+            data={filteredTransfers}
+            isLoading={loading}
+            emptyMessage="No se encontraron transferencias con los filtros seleccionados"
+          />
+        </Card>
+        </>
+      )}
 
       {/* Modal: Crear Nueva Transferencia */}
       <Modal
@@ -1156,6 +1699,75 @@ export const InventoryTransfersView: React.FC = () => {
           {/* TAB 1: ROUTE */}
           {createStepTab === 'ROUTE' && (
             <div className="flex flex-col gap-4">
+              {/* Banner de solicitud vinculada o selector rápido */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-lg text-xs">
+                {sourceRequestNumber ? (
+                  <div className="flex items-center justify-between w-full gap-2">
+                    <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200">
+                      <ClipboardList className="w-4 h-4 shrink-0" />
+                      <span>
+                        Importando solicitud <strong>{sourceRequestNumber}</strong>. Al confirmar se descontará inventario.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSourceRequestId(null);
+                        setSourceRequestNumber(null);
+                      }}
+                      className="text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 underline shrink-0"
+                    >
+                      Desvincular
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 text-neutral-700 dark:text-neutral-300">
+                      <ClipboardList className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>¿Deseas importar una solicitud pendiente o archivo (.json)?</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {pendingRequestsCount > 0 && (
+                        <select
+                          defaultValue=""
+                          onChange={(e) => {
+                            const req = transferRequests.find((r) => r.id === e.target.value);
+                            if (req) handleImportRequestToTransfer(req);
+                          }}
+                          className="px-2.5 py-1 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
+                        >
+                          <option value="">Seleccionar solicitud ({pendingRequestsCount})...</option>
+                          {transferRequests
+                            .filter((r) => r.status === 'PENDING')
+                            .map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.requestNumber} - {r.originWarehouseName} &rarr; {r.destinationWarehouseName}
+                              </option>
+                            ))}
+                        </select>
+                      )}
+                      <input
+                        ref={requestJsonInputRef}
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={handleImportRequestJsonFile}
+                        className="hidden"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => requestJsonInputRef.current?.click()}
+                        className="rounded-lg flex items-center gap-1 text-xs"
+                      >
+                        <FileUp className="w-3.5 h-3.5" />
+                        <span>Cargar .json</span>
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-3 bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-200 dark:border-neutral-800 rounded-lg">
                 <div>
                   <h4 className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-2 flex items-center gap-1.5">
@@ -1997,6 +2609,213 @@ export const InventoryTransfersView: React.FC = () => {
         title={pdfModal.title}
         filename={pdfModal.filename}
       />
+
+      {/* Modal: Nueva Solicitud de Traslado / Transferencia */}
+      <Modal
+        isOpen={showRequestModal}
+        onClose={() => setShowRequestModal(false)}
+        title={reqIsSameBranch ? 'Nueva Solicitud de Traslado entre Depósitos' : 'Nueva Solicitud de Transferencia entre Sucursales'}
+        maxWidth="max-w-3xl"
+      >
+        <div className="flex flex-col gap-4">
+          <div className="p-3 bg-neutral-50 dark:bg-neutral-900/50 border border-neutral-200 dark:border-neutral-800 rounded-lg text-xs text-neutral-600 dark:text-neutral-400">
+            Esta solicitud queda pendiente para ser importada posteriormente en un Traslado o Transferencia. No descuenta inventario al crearse.
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">Origen</label>
+              <select
+                value={reqOriginBranchId}
+                onChange={(e) => {
+                  const bId = e.target.value;
+                  setReqOriginBranchId(bId);
+                  const b = branches.find((br) => br.id === bId);
+                  if (b && b.warehouses.length > 0) setReqOriginWarehouseId(b.warehouses[0].id);
+                }}
+                className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
+              >
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={reqOriginWarehouseId}
+                onChange={(e) => setReqOriginWarehouseId(e.target.value)}
+                className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
+              >
+                {reqOriginWarehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">Destino</label>
+              <select
+                value={reqDestBranchId}
+                onChange={(e) => {
+                  const bId = e.target.value;
+                  setReqDestBranchId(bId);
+                  const b = branches.find((br) => br.id === bId);
+                  if (b && b.warehouses.length > 0) setReqDestWarehouseId(b.warehouses[0].id);
+                }}
+                className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
+              >
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={reqDestWarehouseId}
+                onChange={(e) => setReqDestWarehouseId(e.target.value)}
+                className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
+              >
+                {reqDestWarehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] text-neutral-500 mb-1">Prioridad</label>
+              <select
+                value={reqPriority}
+                onChange={(e) => setReqPriority(e.target.value as 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT')}
+                className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
+              >
+                <option value="LOW">Baja</option>
+                <option value="NORMAL">Normal</option>
+                <option value="HIGH">Alta</option>
+                <option value="URGENT">Urgente</option>
+              </select>
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-[11px] text-neutral-500 mb-1">Observaciones</label>
+              <input
+                type="text"
+                value={reqNotes}
+                onChange={(e) => setReqNotes(e.target.value)}
+                placeholder="Motivo de reposición o notas..."
+                className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
+              />
+            </div>
+          </div>
+
+          {/* Agregar ítems a la solicitud */}
+          <div className="p-3 border border-neutral-200 dark:border-neutral-800 rounded-lg space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+              <div className="sm:col-span-6">
+                <label className="block text-[11px] text-neutral-500 mb-1">Producto</label>
+                <select
+                  value={reqProductId}
+                  onChange={(e) => setReqProductId(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
+                >
+                  {catalog.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.sku} - {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] text-neutral-500 mb-1">Cantidad</label>
+                <input
+                  type="number"
+                  min={0.001}
+                  step="any"
+                  value={reqQuantity}
+                  onChange={(e) => setReqQuantity(Number(e.target.value))}
+                  className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] text-neutral-500 mb-1">Nota</label>
+                <input
+                  type="text"
+                  value={reqItemNotes}
+                  onChange={(e) => setReqItemNotes(e.target.value)}
+                  placeholder="Opcional"
+                  className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Button type="button" size="sm" onClick={handleAddReqItem} className="w-full rounded-lg">
+                  <Plus className="w-4 h-4 mr-1" />
+                  Agregar
+                </Button>
+              </div>
+            </div>
+
+            <div className="max-h-48 overflow-y-auto border border-neutral-200 dark:border-neutral-800 rounded-lg">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-neutral-50 dark:bg-neutral-900 text-neutral-500">
+                  <tr>
+                    <th className="px-3 py-2">SKU</th>
+                    <th className="px-3 py-2">Producto</th>
+                    <th className="px-3 py-2 text-right">Cant. Solicitada</th>
+                    <th className="px-3 py-2 text-right">Acción</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+                  {reqItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-4 text-center text-neutral-400">
+                        Sin productos agregados a la solicitud
+                      </td>
+                    </tr>
+                  ) : (
+                    reqItems.map((it) => (
+                      <tr key={it.productId}>
+                        <td className="px-3 py-2 font-mono">{it.sku}</td>
+                        <td className="px-3 py-2">{it.productName}</td>
+                        <td className="px-3 py-2 text-right font-semibold">{it.quantityRequested}</td>
+                        <td className="px-3 py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setReqItems((prev) => prev.filter((x) => x.productId !== it.productId))}
+                            className="text-neutral-400 hover:text-rose-600"
+                            title="Quitar"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowRequestModal(false)} className="rounded-lg">
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={handleCreateRequest}
+              disabled={submittingRequest || reqItems.length === 0}
+              className="rounded-lg"
+            >
+              {submittingRequest ? 'Guardando...' : 'Guardar Solicitud'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

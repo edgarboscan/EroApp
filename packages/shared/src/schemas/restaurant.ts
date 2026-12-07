@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { selectedAddonItemSchema } from './inventory';
 
 export const TableStatusEnum = z.enum(['AVAILABLE', 'OCCUPIED', 'BILL_REQUESTED']);
 export type TableStatus = z.infer<typeof TableStatusEnum>;
@@ -113,6 +114,7 @@ export const RestaurantOrderItemSchema = z.object({
   subtotal_ves: z.number().min(0),
   station: PreparationStationEnum.default('KITCHEN'),
   notes: z.string().nullable().optional(),
+  addons: z.array(selectedAddonItemSchema).optional().default([]),
   status: ItemPreparationStatusEnum.default('PENDING'),
   department_id: z.string().max(64).nullable().optional(),
   group_id: z.string().max(64).nullable().optional(),
@@ -131,6 +133,7 @@ export const AddOrderItemSchema = z.object({
   unit_price_usd: z.coerce.number().min(0),
   station: PreparationStationEnum.default('KITCHEN'),
   notes: z.string().nullable().optional(),
+  addons: z.array(selectedAddonItemSchema).optional().default([]),
   department_id: z.string().max(64).nullable().optional(),
   group_id: z.string().max(64).nullable().optional(),
   // Opción para registrar nueva nota en catálogo preestablecido
