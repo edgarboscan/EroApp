@@ -78,26 +78,43 @@ export const createPayablePaymentSchema = z.object({
 
 export type CreatePayablePaymentInput = z.infer<typeof createPayablePaymentSchema>;
 
-export const purchaseInvoiceItemSchema = z.object({
-  productId: z.string().uuid('ID de producto inválido'),
-  quantity: z.number().positive('La cantidad debe ser mayor a 0'),
-  unitPrice: z.number().positive('El costo unitario debe ser mayor a 0'),
-  taxRate: z.number().min(0).default(16),
-  discountPercent: z.number().min(0).max(100).default(0),
-});
+export const purchaseInvoiceTypeSchema = z.enum(['MERCHANDISE', 'SERVICE', 'FIXED_ASSET', 'EXPENSE']);
+export type PurchaseInvoiceType = z.infer<typeof purchaseInvoiceTypeSchema>;
+
+export const purchaseInvoiceItemSchema = z
+  .object({
+    productId: z.string().uuid('ID de producto inválido').optional().nullable(),
+    description: z.string().trim().max(255, 'La descripción no puede exceder 255 caracteres').optional().nullable(),
+    quantity: z.number().positive('La cantidad debe ser mayor a 0'),
+    unitPrice: z.number().positive('El costo o monto unitario debe ser mayor a 0'),
+    taxRate: z.number().min(0).default(16),
+    discountPercent: z.number().min(0).max(100).default(0),
+  })
+  .refine((data) => Boolean(data.productId || (data.description && data.description.trim().length > 0)), {
+    message: 'Debe especificar un producto o una descripción del servicio/concepto',
+  });
 
 export const createPurchaseInvoiceSchema = z.object({
   branchId: z.string().uuid('ID de sucursal inválido'),
-  warehouseId: z.string().uuid('ID de almacén inválido'),
+  warehouseId: z.string().uuid('ID de almacén inválido').optional().nullable(),
   supplierId: z.string().uuid('ID de proveedor inválido'),
+  invoiceType: purchaseInvoiceTypeSchema.default('SERVICE'),
+  expenseAccountId: z.string().uuid('ID de cuenta contable inválido').optional().nullable(),
   invoiceNumber: z.string().min(1, 'El número de factura es obligatorio'),
   controlNumber: z.string().optional(),
   invoiceDate: z.string().default(() => new Date().toISOString()),
   currency: z.enum(['USD', 'VES']).default('USD'),
   exchangeRate: z.number().positive().default(1),
-  isCredit: z.boolean().default(false),
-  paymentTermsDays: z.number().int().min(0).default(0),
-  items: z.array(purchaseInvoiceItemSchema).min(1, 'Debe incluir al menos un producto'),
+  isCredit: z.boolean().default(true),
+  paymentTermsDays: z.number().int().min(0).default(15),
+  dueDate: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+  paymentMethod: z
+    .enum(['TRANSFER_VES', 'TRANSFER_USD', 'CASH_USD', 'CASH_VES', 'PAGO_MOVIL', 'ZELLE'])
+    .optional(),
+  bankAccountId: z.string().uuid().optional().nullable(),
+  referenceNumber: z.string().optional(),
+  items: z.array(purchaseInvoiceItemSchema).min(1, 'Debe incluir al menos un ítem o concepto'),
 });
 
 export type CreatePurchaseInvoiceInput = z.infer<typeof createPurchaseInvoiceSchema>;

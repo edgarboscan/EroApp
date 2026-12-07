@@ -245,8 +245,10 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     </div>
   ) : null;
 
+  const isFullWidth = !className || /\bw-full\b/.test(className);
+
   return (
-    <div ref={containerRef} className="relative w-full">
+    <div ref={containerRef} className={`relative ${isFullWidth ? 'w-full' : 'inline-block w-auto'}`}>
       {required && (
         <input
           type="text"

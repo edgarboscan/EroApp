@@ -720,8 +720,41 @@ export class AccountingAutoPostingService {
         this.resolveAccount(connOrPool, companyId, 'CASH_VES', '1.1.01.01'),
       ]);
 
-    if (!accInventory || !accVatCredit) {
-      console.warn('[AutoPosting] Faltan cuentas de Inventario o Crédito Fiscal configuradas');
+    const invType: string = inv.invoice_type || 'MERCHANDISE';
+    let debitTargetAccount = accInventory;
+    let debitPrefix = 'Entrada a Inventario';
+
+    if (invType !== 'MERCHANDISE') {
+      if (invType === 'FIXED_ASSET') {
+        debitPrefix = 'Adquisición Mobiliario / Equipo';
+      } else if (invType === 'SERVICE') {
+        debitPrefix = 'Servicios Contratados';
+      } else {
+        debitPrefix = 'Gasto Operativo';
+      }
+
+      if (inv.expense_account_id) {
+        const [customAccRows]: any = await connOrPool.query(
+          `SELECT id, code, name FROM accounting_accounts WHERE id = ? AND company_id = ? LIMIT 1`,
+          [inv.expense_account_id, companyId]
+        );
+        if (customAccRows && customAccRows.length > 0) {
+          debitTargetAccount = customAccRows[0];
+        }
+      }
+
+      if (!inv.expense_account_id || !debitTargetAccount || debitTargetAccount.id === accInventory?.id) {
+        const fallbackCode = invType === 'FIXED_ASSET' ? '1.2.01' : '5.2.01';
+        const fallbackKey = invType === 'FIXED_ASSET' ? 'FIXED_ASSETS_DEFAULT' : 'EXPENSE_SERVICES';
+        const resolvedNonInv = await this.resolveAccount(connOrPool, companyId, fallbackKey, fallbackCode);
+        if (resolvedNonInv) {
+          debitTargetAccount = resolvedNonInv;
+        }
+      }
+    }
+
+    if (!debitTargetAccount || !accVatCredit) {
+      console.warn('[AutoPosting] Faltan cuentas de Inventario/Gasto o Crédito Fiscal configuradas');
       return null;
     }
 
@@ -735,8 +768,8 @@ export class AccountingAutoPostingService {
 
     const lines: any[] = [
       {
-        accountId: accInventory.id,
-        description: `Entrada a Inventario Fact. Compra N° ${inv.invoice_number} - ${supplierLabel}`,
+        accountId: debitTargetAccount.id,
+        description: `${debitPrefix} Fact. N° ${inv.invoice_number} - ${supplierLabel}`,
         debitVes: subtotalVes,
         creditVes: 0,
         referenceDoc: inv.invoice_number,

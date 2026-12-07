@@ -347,13 +347,13 @@ export const ARCVReportView: React.FC = () => {
               return (
                 <div
                   key={sup.supplierId}
-                  className="transition-colors hover:bg-neutral-50/50"
+                  className="transition-colors hover:bg-neutral-50/60 dark:hover:bg-neutral-800/40 "
                 >
                   {/* Supplier Summary Row */}
                   <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm text-neutral-900">
+                        <span className="font-semibold text-sm text-neutral-400">
                           {sup.supplierName}
                         </span>
                         <Badge
@@ -374,7 +374,7 @@ export const ARCVReportView: React.FC = () => {
                         <p className="text-[10px] text-neutral-500 uppercase font-semibold">
                           Base Acumulada
                         </p>
-                        <p className="text-sm font-mono font-medium text-neutral-800">
+                        <p className="text-sm font-mono font-medium text-neutral-500">
                           {formatMoneyUSD(sup.totalTaxableBase)}
                         </p>
                       </div>
@@ -435,13 +435,13 @@ export const ARCVReportView: React.FC = () => {
 
                   {/* Expanded Monthly Vouchers Detail Table */}
                   {isExpanded && (
-                    <div className="bg-neutral-50 p-4 border-t border-neutral-200">
-                      <p className="text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-2">
+                    <div className="p-4 border-t border-neutral-200">
+                      <p className="text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-2">
                         Detalle Cronológico de Comprobantes de Retención
                       </p>
-                      <div className="overflow-x-auto bg-white rounded-lg border border-neutral-200">
-                        <table className="w-full text-left text-xs text-neutral-600">
-                          <thead className="bg-neutral-100 border-b border-neutral-200 font-semibold text-neutral-600 uppercase text-[10px]">
+                      <div className="overflow-x-auto rounded-lg border border-neutral-200">
+                        <table className="w-full text-left text-sm border-collapse">
+                          <thead className="bg-neutral-100/70 dark:bg-neutral-800/50 text-neutral-600 dark:text-neutral-400 font-semibold text-xs border-b border-neutral-200 dark:border-neutral-700">
                             <tr>
                               <th className="py-2 px-3">Comprobante</th>
                               <th className="py-2 px-3">Período</th>
@@ -457,10 +457,13 @@ export const ARCVReportView: React.FC = () => {
                               </th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-neutral-100">
+                          <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
                             {sup.vouchers.map((v) => (
-                              <tr key={v.id}>
-                                <td className="py-2 px-3 font-mono font-medium text-neutral-500">
+                              <tr
+                                key={v.id}
+                                className="hover:bg-neutral-50/60 dark:hover:bg-neutral-800/40 transition-colors"
+                              >
+                                <td className="py-2 px-3 font-mono font-medium text-neutral-400">
                                   {v.voucherNumber}
                                 </td>
                                 <td className="py-2 px-3 font-mono">

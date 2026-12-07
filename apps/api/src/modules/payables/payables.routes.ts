@@ -81,10 +81,14 @@ payablesRouter.get('/payments/:id/pdf', authenticate, authorize('payables', 'rea
   }
 });
 
-// POST /api/payables/purchases - Registrar factura de compra
-payablesRouter.post('/purchases', authenticate, authorize('purchases', 'create'), zValidator('json', createPurchaseInvoiceSchema), async (c) => {
+// POST /api/payables/purchases - Registrar factura de compra (mercancía, servicios, mobiliario, equipos o gastos)
+payablesRouter.post('/purchases', authenticate, authorize(['purchases.create', 'payables.create']), zValidator('json', createPurchaseInvoiceSchema), async (c) => {
   const user = c.get('user');
   const body = c.req.valid('json');
-  const data = await PayablesService.createPurchaseInvoice(user.companyId, user.sub, body);
-  return c.json({ success: true, data }, 201);
+  try {
+    const data = await PayablesService.createPurchaseInvoice(user.companyId, user.sub, body);
+    return c.json({ success: true, data }, 201);
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'CREATE_PURCHASE_INVOICE_FAILED', message: error.message } }, 400);
+  }
 });

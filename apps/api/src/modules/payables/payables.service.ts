@@ -10,7 +10,7 @@ export class PayablesService {
              p.supplier_id, s.rif as supplier_rif, s.name as supplier_name,
              s.bank_name, s.account_number, s.account_type, s.account_holder_name, s.account_holder_id,
              s.pago_movil_bank, s.pago_movil_phone, s.pago_movil_id, s.zelle_email, s.zelle_holder_name, s.bank_notes,
-             p.invoice_id, pi.invoice_number, pi.control_number, pi.invoice_date,
+             p.invoice_id, pi.invoice_number, pi.control_number, pi.invoice_date, pi.invoice_type, pi.notes as invoice_notes,
              p.amount_total, p.amount_paid, p.amount_balance, p.due_date, p.status,
              p.is_verified, p.verified_at, p.verified_by, vu.full_name as verified_by_name,
              DATEDIFF(CURRENT_DATE(), p.due_date) as days_overdue
@@ -70,6 +70,8 @@ export class PayablesService {
       invoiceNumber: r.invoice_number,
       controlNumber: r.control_number,
       invoiceDate: r.invoice_date,
+      invoiceType: r.invoice_type || 'MERCHANDISE',
+      invoiceNotes: r.invoice_notes || undefined,
       amountTotal: Number(r.amount_total),
       amountPaid: Number(r.amount_paid),
       amountBalance: Number(r.amount_balance),
@@ -87,7 +89,7 @@ export class PayablesService {
     let sql = `
       SELECT p.branch_id, b.name AS branch_name,
              s.id AS supplier_id, s.rif AS supplier_rif, s.name AS supplier_name,
-             p.id AS payable_id, pi.invoice_number, pi.invoice_date, p.due_date,
+             p.id AS payable_id, pi.invoice_number, pi.invoice_date, pi.invoice_type, pi.notes as invoice_notes, p.due_date,
              p.is_verified, p.verified_at, p.verified_by, vu.full_name as verified_by_name,
              DATEDIFF(CURRENT_DATE(), p.due_date) AS days_overdue,
              p.amount_total, p.amount_paid, p.amount_balance,
@@ -146,6 +148,8 @@ export class PayablesService {
         supplierName: r.supplier_name,
         invoiceNumber: r.invoice_number,
         invoiceDate: r.invoice_date,
+        invoiceType: r.invoice_type || 'MERCHANDISE',
+        invoiceNotes: r.invoice_notes || undefined,
         dueDate: r.due_date,
         daysOverdue: Number(r.days_overdue),
         amountTotal: Number(r.amount_total),
@@ -357,23 +361,58 @@ export class PayablesService {
       throw new Error('Sucursal inválida');
     }
 
+    // Verify warehouse if provided
+    if (data.warehouseId) {
+      const whRows = await query<any>(
+        `SELECT w.id FROM warehouses w INNER JOIN branches b ON w.branch_id = b.id WHERE w.id = ? AND b.company_id = ?`,
+        [data.warehouseId, companyId]
+      );
+      if (!whRows || whRows.length === 0) {
+        throw new Error('Almacén inválido');
+      }
+    }
+
     // Verify supplier belongs to company
     const supRows = await query<any>(
-      `SELECT id, name FROM suppliers WHERE id = ? AND company_id = ?`,
+      `SELECT id, name, payment_terms_days FROM suppliers WHERE id = ? AND company_id = ?`,
       [data.supplierId, companyId]
     );
     if (!supRows || supRows.length === 0) {
       throw new Error('Proveedor no encontrado');
     }
+    const supplier = supRows[0];
 
-    // Calculate totals
+    // Verify expense account if provided
+    if (data.expenseAccountId) {
+      const accRows = await query<any>(
+        `SELECT id FROM accounting_accounts WHERE id = ? AND company_id = ?`,
+        [data.expenseAccountId, companyId]
+      );
+      if (!accRows || accRows.length === 0) {
+        throw new Error('La cuenta contable seleccionada no pertenece a la empresa');
+      }
+    }
+
+    // Check duplicate invoice number for supplier
+    const dupRows = await query<any>(
+      `SELECT id FROM purchase_invoices WHERE supplier_id = ? AND invoice_number = ? AND status <> 'ANNULLED'`,
+      [data.supplierId, data.invoiceNumber.trim()]
+    );
+    if (dupRows && dupRows.length > 0) {
+      throw new Error(`Ya existe una factura registrada con el N° ${data.invoiceNumber} para este proveedor`);
+    }
+
+    // Normalize amounts to USD (payables & purchase_invoices store base amounts in USD)
+    const rate = Number(data.exchangeRate) || 1;
     let baseTaxable = 0;
     let baseExempt = 0;
     let taxAmount = 0;
     let totalAmount = 0;
 
     const calculatedItems = data.items.map((item) => {
-      const subtotal = Number((item.quantity * item.unitPrice * (1 - (item.discountPercent || 0) / 100)).toFixed(2));
+      const unitPriceUsd =
+        data.currency === 'VES' ? Number((item.unitPrice / rate).toFixed(4)) : Number(item.unitPrice.toFixed(4));
+      const subtotal = Number((item.quantity * unitPriceUsd * (1 - (item.discountPercent || 0) / 100)).toFixed(2));
       const itemTax = item.taxRate > 0 ? Number(((subtotal * item.taxRate) / 100).toFixed(2)) : 0;
       const itemTotal = Number((subtotal + itemTax).toFixed(2));
 
@@ -387,39 +426,51 @@ export class PayablesService {
 
       return {
         ...item,
+        unitPriceUsd,
         subtotal,
         taxAmount: itemTax,
         total: itemTotal,
       };
     });
 
+    baseExempt = Number(baseExempt.toFixed(2));
+    baseTaxable = Number(baseTaxable.toFixed(2));
+    taxAmount = Number(taxAmount.toFixed(2));
+    totalAmount = Number(totalAmount.toFixed(2));
+
     const status = data.isCredit ? 'PENDING' : 'PAID';
+    const invoiceDateFormatted = data.invoiceDate.includes('T')
+      ? data.invoiceDate.split('T')[0]
+      : data.invoiceDate.slice(0, 10);
 
     return await withTransaction(async (conn) => {
       // 1. Insert purchase invoice
       await conn.query(
         `INSERT INTO purchase_invoices (
-          id, branch_id, warehouse_id, supplier_id, user_id, invoice_number, control_number,
-          invoice_date, currency, exchange_rate, base_exempt_amount, base_taxable_amount,
-          tax_amount, total_amount, is_credit, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, branch_id, warehouse_id, supplier_id, user_id, invoice_type, expense_account_id,
+          invoice_number, control_number, invoice_date, currency, exchange_rate,
+          base_exempt_amount, base_taxable_amount, tax_amount, total_amount, is_credit, status, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           invoiceId,
           data.branchId,
-          data.warehouseId,
+          data.warehouseId || null,
           data.supplierId,
           userId,
-          data.invoiceNumber,
-          data.controlNumber || null,
-          data.invoiceDate,
+          data.invoiceType || 'SERVICE',
+          data.expenseAccountId || null,
+          data.invoiceNumber.trim(),
+          data.controlNumber?.trim() || null,
+          invoiceDateFormatted,
           data.currency,
-          data.exchangeRate,
+          rate,
           baseExempt,
           baseTaxable,
           taxAmount,
           totalAmount,
           data.isCredit ? 1 : 0,
           status,
+          data.notes?.trim() || null,
         ]
       );
 
@@ -427,14 +478,15 @@ export class PayablesService {
       for (const item of calculatedItems) {
         await conn.query(
           `INSERT INTO purchase_invoice_items (
-            id, invoice_id, product_id, quantity, unit_price, tax_rate, discount_percent, tax_amount, subtotal, total
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            id, invoice_id, product_id, description, quantity, unit_price, tax_rate, discount_percent, tax_amount, subtotal, total
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             crypto.randomUUID(),
             invoiceId,
-            item.productId,
+            item.productId || null,
+            item.description?.trim() || null,
             item.quantity,
-            item.unitPrice,
+            item.unitPriceUsd,
             item.taxRate,
             item.discountPercent,
             item.taxAmount,
@@ -444,30 +496,96 @@ export class PayablesService {
         );
       }
 
-      // 3. If credit, register payable
-      let payableId = null;
+      // 3. If credit, register payable; if cash, register immediate payment & treasury movement
+      let payableId: string | null = null;
       if (data.isCredit) {
         payableId = crypto.randomUUID();
-        const days = data.paymentTermsDays || 15;
+        if (data.dueDate) {
+          await conn.query(
+            `INSERT INTO payables (
+              id, branch_id, supplier_id, invoice_id, amount_total, amount_paid, due_date, status
+            ) VALUES (?, ?, ?, ?, ?, 0.00, ?, 'PENDING')`,
+            [payableId, data.branchId, data.supplierId, invoiceId, totalAmount, data.dueDate.slice(0, 10)]
+          );
+        } else {
+          const days = data.paymentTermsDays ?? supplier.payment_terms_days ?? 15;
+          await conn.query(
+            `INSERT INTO payables (
+              id, branch_id, supplier_id, invoice_id, amount_total, amount_paid, due_date, status
+            ) VALUES (?, ?, ?, ?, ?, 0.00, DATE_ADD(?, INTERVAL ? DAY), 'PENDING')`,
+            [payableId, data.branchId, data.supplierId, invoiceId, totalAmount, invoiceDateFormatted, days]
+          );
+        }
+      } else {
+        const paymentId = crypto.randomUUID();
+        const pMethod = data.paymentMethod || (data.currency === 'VES' ? 'TRANSFER_VES' : 'TRANSFER_USD');
+        const amountUSD = totalAmount;
+        const amountVES = Number((totalAmount * rate).toFixed(2));
+        const refNum = data.referenceNumber?.trim() || `CONTADO-${data.invoiceNumber.trim()}`;
+
         await conn.query(
-          `INSERT INTO payables (
-            id, branch_id, supplier_id, invoice_id, amount_total, amount_paid, due_date, status
-          ) VALUES (?, ?, ?, ?, ?, 0.00, DATE_ADD(?, INTERVAL ? DAY), 'PENDING')`,
+          `INSERT INTO purchase_payments (
+            id, invoice_id, payable_id, bank_account_id, method, amount_ves, amount_usd,
+            exchange_rate, reference_number, notes
+          ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
           [
-            payableId,
-            data.branchId,
-            data.supplierId,
+            paymentId,
             invoiceId,
-            totalAmount,
-            data.invoiceDate,
-            days,
+            data.bankAccountId || null,
+            pMethod,
+            amountVES,
+            amountUSD,
+            rate,
+            refNum,
+            data.notes?.trim() || `Pago de contado Factura ${data.invoiceNumber.trim()}`,
           ]
         );
+
+        if (data.bankAccountId) {
+          const [accRows]: any = await conn.query(
+            `SELECT id, currency, current_balance FROM bank_accounts WHERE id = ? FOR UPDATE`,
+            [data.bankAccountId]
+          );
+          if (accRows && accRows.length > 0) {
+            const acc = accRows[0];
+            const withdrawalAmount = acc.currency === 'VES' ? amountVES : amountUSD;
+            const newBal = Number((Number(acc.current_balance) - withdrawalAmount).toFixed(2));
+
+            await conn.query(
+              `UPDATE bank_accounts SET current_balance = ?, updated_at = NOW() WHERE id = ?`,
+              [newBal, acc.id]
+            );
+
+            await conn.query(
+              `INSERT INTO bank_movements (
+                id, account_id, user_id, movement_type, amount, balance_after,
+                movement_date, reference_number, concept, is_reconciled
+              ) VALUES (?, ?, ?, 'WITHDRAWAL', ?, ?, NOW(), ?, ?, 0)`,
+              [
+                crypto.randomUUID(),
+                acc.id,
+                userId,
+                withdrawalAmount,
+                newBal,
+                refNum,
+                `Pago factura ${data.invoiceNumber.trim()} - ${supplier.name}`,
+              ]
+            );
+          }
+        }
+      }
+
+      // 4. Auto-posting contable
+      try {
+        await AccountingAutoPostingService.postPurchaseInvoice(conn, invoiceId, userId);
+      } catch (accErr: any) {
+        console.error('[AutoPosting] Error contabilizando factura de proveedor:', accErr.message);
       }
 
       return {
         id: invoiceId,
-        invoiceNumber: data.invoiceNumber,
+        invoiceNumber: data.invoiceNumber.trim(),
+        invoiceType: data.invoiceType || 'SERVICE',
         totalAmount,
         isCredit: data.isCredit,
         payableId,

@@ -18,8 +18,10 @@ import {
   CheckCircle2,
   Send,
   ShieldAlert,
+  Plus,
 } from 'lucide-react';
 import { formatMoneyUSD } from '../../utils/formatters';
+import { SupplierExpenseInvoiceModal } from './SupplierExpenseInvoiceModal';
 
 interface AgingItem {
   payableId: string;
@@ -30,6 +32,8 @@ interface AgingItem {
   supplierName: string;
   invoiceNumber: string;
   invoiceDate: string;
+  invoiceType?: string;
+  invoiceNotes?: string;
   dueDate: string;
   daysOverdue: number;
   amountTotal: number;
@@ -52,6 +56,7 @@ export const PayablesAgingView: React.FC = () => {
   const { token, activeBranchId, hasPermission, user } = useAuthStore();
   const canPay = hasPermission('payables', 'create') || hasPermission('treasury', 'create') || isSuperAdminRole(user?.role);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [items, setItems] = useState<AgingItem[]>([]);
   const [totals, setTotals] = useState({
     current: 0,
@@ -159,7 +164,18 @@ export const PayablesAgingView: React.FC = () => {
             vencimiento
           </p>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          {(canPay || hasPermission('purchases', 'create')) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowInvoiceModal(true)}
+              className="flex-1 sm:flex-none"
+            >
+              <Plus className="w-4 h-4 mr-1 text-sky-600" />
+              Cargar Factura
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -369,7 +385,16 @@ export const PayablesAgingView: React.FC = () => {
                       </div>
                     </td>
                     <td className="py-3 px-4 font-mono text-xs font-bold text-[#007BFF] dark:text-[#3D91FF]">
-                      {item.invoiceNumber}
+                      <div>{item.invoiceNumber}</div>
+                      {item.invoiceType && item.invoiceType !== 'MERCHANDISE' && (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">
+                          {item.invoiceType === 'SERVICE'
+                            ? 'Servicio'
+                            : item.invoiceType === 'FIXED_ASSET'
+                              ? 'Mobiliario / Equipo'
+                              : 'Gasto'}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-xs font-medium text-neutral-800 dark:text-neutral-200">
                       {new Date(item.invoiceDate).toLocaleDateString("es-VE")}
@@ -470,6 +495,12 @@ export const PayablesAgingView: React.FC = () => {
           </table>
         </div>
       </Card>
+
+      <SupplierExpenseInvoiceModal
+        isOpen={showInvoiceModal}
+        onClose={() => setShowInvoiceModal(false)}
+        onSuccess={fetchAging}
+      />
     </div>
   );
 };

@@ -244,10 +244,15 @@ export const USER_GUIDES: GuideItem[] = [
         title: '4. Notas de Crédito / Débito de Proveedores',
         description: 'Ante devoluciones o descuentos sobre compras, registre el documento en "Notas Crédito / Débito" de Compras para rebajar automáticamente la deuda en CxP y ajustar el inventario y crédito fiscal.',
       },
+      {
+        title: '5. Facturas de Servicios, Mobiliario, Equipos y Gastos (Sin Inventario)',
+        description: 'Cuando un proveedor emite una factura que no corresponde a mercancía de inventario (ej. mantenimiento, honorarios, fletes, alquiler, mobiliario o equipos), use el botón "Cargar Factura" en "Cuentas por Pagar (CxP)" o en el "Directorio de Proveedores". Seleccione el tipo (Servicio, Mobiliario y Equipos o Gasto), opcionalmente la cuenta contable de Gasto o Activo Fijo, las líneas con su IVA (16%, 8% o 0%) y si es a Crédito (genera deuda en CxP lista para verificar y pagar en Tesorería) o de Contado.',
+        tip: 'Estas facturas aparecen automáticamente en CxP, Tesorería, Libro de Compras y Retenciones IVA/ISLR sin exigir almacén ni productos en stock.',
+      },
     ],
     rules: [
       'Ninguna factura sin verificar en CxP puede ser procesada desde la cola de Pagos por Procesar en Tesorería.',
-      'Toda factura de compra aprobada genera automáticamente su asiento contable (Inventario + IVA Crédito Fiscal contra Proveedores).',
+      'Toda factura de compra aprobada genera automáticamente su asiento contable (Inventario, Gasto o Activo Fijo + IVA Crédito Fiscal contra Proveedores o Banco).',
     ],
   },
   {
@@ -412,6 +417,10 @@ export const USER_GUIDES: GuideItem[] = [
       {
         title: '3. Descarga de XML ISLR y Libros Legales',
         description: 'Descargue el archivo XML de retenciones de ISLR y genere los Libros de Compra y Venta mensuales listos para auditoría fiscal.',
+      },
+      {
+        title: '4. Concepto Retención ISLR en Ficha de Proveedores',
+        description: 'En la ficha de cada proveedor, el campo "Concepto Retención ISLR" preasigna el concepto del Decreto 1808 (ej. COMPRA_BIENES 0% para mercancía, SERV_IND/SERV_PUB 2% PJD / 1% PNR para servicios, HON_PROF/SERV_TRANS/ARREND_INM/COMIS_MERC 5% PJD / 3% PNR, EJEC_OBRA 2% PJD / 1% PNR). Al emitir una retención ISLR al proveedor, el sistema sugiere automáticamente ese concepto y porcentaje según sea Persona Jurídica Domiciliada (PJD) o Persona Natural Residente (PNR).',
       },
     ],
     rules: [

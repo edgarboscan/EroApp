@@ -7,6 +7,7 @@ import { Input } from "../../components/ui/Input";
 import { Badge } from "../../components/ui/Badge";
 import { Modal } from "../../components/ui/Modal";
 import { toast } from "sonner";
+import { STANDARD_ISLR_CONCEPTS } from "@ero/shared";
 import { formatMoneyUSD } from "../../utils/formatters";
 import {
   Truck,
@@ -42,6 +43,7 @@ import {
   Check,
 } from "lucide-react";
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
+import { SupplierExpenseInvoiceModal } from '../payables/SupplierExpenseInvoiceModal';
 
 interface Supplier {
   id: string;
@@ -284,6 +286,8 @@ export const SuppliersView: React.FC = () => {
   const [historyTypeFilter, setHistoryTypeFilter] = useState<string>("ALL");
 
   const canCreate = hasPermission("suppliers", "create");
+  const canRegisterInvoice = hasPermission("payables", "create") || hasPermission("purchases", "create");
+  const [invoiceModalState, setInvoiceModalState] = useState<{ isOpen: boolean; supplierId?: string }>({ isOpen: false });
   const canUpdate = hasPermission("suppliers", "update");
 
   // Fetch Suppliers with active filters
@@ -615,6 +619,18 @@ export const SuppliersView: React.FC = () => {
             <Clock className="w-4 h-4 mr-1 text-neutral-600" />
             Ver CxP
           </Button>
+          {canRegisterInvoice && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setInvoiceModalState({ isOpen: true })}
+              className="flex-1 sm:flex-none rounded-lg"
+              title="Cargar Factura de Servicio, Mobiliario o Equipo"
+            >
+              <Receipt className="w-4 h-4 mr-1 text-sky-600" />
+              Cargar Factura
+            </Button>
+          )}
           {canCreate && (
             <Button
               variant="outline"
@@ -711,21 +727,21 @@ export const SuppliersView: React.FC = () => {
 
       {/* Control Bar: Filters & View Switcher */}
       <Card className="p-4 border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 rounded-lg">
-        <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
+        <div className="flex flex-col xl:flex-row justify-between items-stretch xl:items-center gap-3">
           {/* Search Input */}
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-[240px]">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input
               type="text"
               placeholder="Buscar por RIF, razón social, comercial, contacto, teléfono..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-sm border border-neutral-300 dark:border-neutral-700 bg-transparent rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 text-neutral-900 dark:text-neutral-100"
+              className="w-full pl-9 pr-3 py-2 text-xs border border-neutral-300 dark:border-neutral-700 bg-transparent rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 text-neutral-900 dark:text-neutral-100"
             />
           </div>
 
           {/* Quick Filters */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {/* Status Filter */}
             <SearchableSelect
               value={statusFilter}
@@ -1000,6 +1016,17 @@ export const SuppliersView: React.FC = () => {
                       >
                         <FileSpreadsheet className="w-3.5 h-3.5" />
                       </Button>
+                      {canRegisterInvoice && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setInvoiceModalState({ isOpen: true, supplierId: sup.id })}
+                          className="h-7 text-xs px-2 rounded-lg text-sky-600 dark:text-sky-400"
+                          title="Cargar Factura (Servicio / Mobiliario / Equipo)"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </Card>
@@ -1202,6 +1229,17 @@ export const SuppliersView: React.FC = () => {
                           >
                             <FileSpreadsheet className="w-3.5 h-3.5" />
                           </Button>
+                          {canRegisterInvoice && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setInvoiceModalState({ isOpen: true, supplierId: sup.id })}
+                              className="h-8 text-xs px-2 rounded-lg text-sky-600 dark:text-sky-400"
+                              title="Cargar Factura (Servicio / Mobiliario / Equipo)"
+                            >
+                              <Receipt className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1474,14 +1512,31 @@ export const SuppliersView: React.FC = () => {
                     setFormData({ ...formData, paymentTermsDays: Number(e.target.value) })
                   }
                 />
-                <Input
-                  label="Concepto Retención ISLR"
-                  placeholder="SERV_IND, BIENES, etc."
-                  value={formData.islrConceptCode}
-                  onChange={(e) =>
-                    setFormData({ ...formData, islrConceptCode: e.target.value })
-                  }
-                />
+                <div>
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                    Concepto Retención ISLR (Decreto 1808)
+                  </label>
+                  <SearchableSelect
+                    value={formData.islrConceptCode}
+                    onChange={(e) =>
+                      setFormData({ ...formData, islrConceptCode: e.target.value })
+                    }
+                    className="w-full py-2 px-3 text-xs border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 rounded-lg text-neutral-900 dark:text-neutral-100"
+                    searchPlaceholder="Buscar concepto ISLR..."
+                  >
+                    {STANDARD_ISLR_CONCEPTS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.code} - {c.name} (PJD: {c.defaultRatePJD}% / PNR: {c.defaultRatePNR}%)
+                      </option>
+                    ))}
+                    {formData.islrConceptCode &&
+                      !STANDARD_ISLR_CONCEPTS.some((c) => c.code === formData.islrConceptCode) && (
+                        <option value={formData.islrConceptCode}>
+                          {formData.islrConceptCode} (Personalizado)
+                        </option>
+                      )}
+                  </SearchableSelect>
+                </div>
               </div>
             </div>
           ) : (
@@ -2461,6 +2516,13 @@ export const SuppliersView: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      <SupplierExpenseInvoiceModal
+        isOpen={invoiceModalState.isOpen}
+        initialSupplierId={invoiceModalState.supplierId}
+        onClose={() => setInvoiceModalState({ isOpen: false })}
+        onSuccess={fetchSuppliers}
+      />
     </div>
   );
 };

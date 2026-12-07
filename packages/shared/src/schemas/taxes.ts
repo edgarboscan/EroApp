@@ -52,9 +52,11 @@ export const emitWithholdingISLRSchema = z.object({
 export type EmitWithholdingISLRInput = z.infer<typeof emitWithholdingISLRSchema>;
 
 export const STANDARD_ISLR_CONCEPTS = [
+  { code: 'COMPRA_BIENES', name: 'Compra de Bienes / Mercancía (Sin retención ISLR)', defaultRatePJD: 0.0, defaultRatePNR: 0.0 },
+  { code: 'SERV_IND', name: 'Servicios Industriales y Técnicos', defaultRatePJD: 2.0, defaultRatePNR: 1.0 },
+  { code: 'SERV_PUB', name: 'Servicios Generales y Contratistas', defaultRatePJD: 2.0, defaultRatePNR: 1.0 },
   { code: 'SERV_TRANS', name: 'Servicios de Transporte y Fletes', defaultRatePJD: 5.0, defaultRatePNR: 3.0 },
   { code: 'HON_PROF', name: 'Honorarios Profesionales', defaultRatePJD: 5.0, defaultRatePNR: 3.0 },
-  { code: 'SERV_PUB', name: 'Servicios Generales y Contratistas', defaultRatePJD: 2.0, defaultRatePNR: 1.0 },
   { code: 'ARREND_INM', name: 'Arrendamiento de Inmuebles Comerciales', defaultRatePJD: 5.0, defaultRatePNR: 3.0 },
   { code: 'COMIS_MERC', name: 'Comisiones Mercantiles', defaultRatePJD: 5.0, defaultRatePNR: 3.0 },
   { code: 'EJEC_OBRA', name: 'Ejecución de Obras Civiles y Construcción', defaultRatePJD: 2.0, defaultRatePNR: 1.0 },
