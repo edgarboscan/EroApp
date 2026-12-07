@@ -40,6 +40,7 @@ import {
 } from '../../utils/formatters';
 import { showConfirmQuestion } from '../../lib/sweetalert';
 import { PdfViewerModal } from '../../components/ui/PdfViewerModal';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface GoodsReceiptRecord {
   id: string;
@@ -1069,7 +1070,7 @@ export const GoodsReceiptsView: React.FC = () => {
                 Proveedor *
               </label>
               <div className="flex items-center gap-1.5">
-                <select
+                <SearchableSelect
                   value={supplierId}
                   onChange={(e) => setSupplierId(e.target.value)}
                   className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1079,7 +1080,7 @@ export const GoodsReceiptsView: React.FC = () => {
                       {s.name}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
                 <Button
                   type="button"
                   variant="outline"
@@ -1355,7 +1356,7 @@ export const GoodsReceiptsView: React.FC = () => {
                       >
                         <td className="py-2 px-3">
                           <div className="flex items-center gap-1.5">
-                            <select
+                            <SearchableSelect
                               value={item.productId}
                               onChange={(e) => handleItemChange(idx, 'productId', e.target.value)}
                               className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1375,7 +1376,7 @@ export const GoodsReceiptsView: React.FC = () => {
                                   {p.sku} - {p.name}
                                 </option>
                               ))}
-                            </select>
+                            </SearchableSelect>
                             <Button
                               type="button"
                               variant="outline"

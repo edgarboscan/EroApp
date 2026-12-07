@@ -17,6 +17,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { PdfViewerModal } from '../../components/ui/PdfViewerModal';
 import { formatMoneyUSD, formatMoneyVES, formatPercent } from '@ero/shared';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface RestaurantTipsReportModalProps {
   isOpen: boolean;
@@ -286,7 +287,7 @@ export const RestaurantTipsReportModal: React.FC<RestaurantTipsReportModalProps>
             </div>
 
             <div className="relative">
-              <select
+              <SearchableSelect
                 value={selectedWaiter}
                 onChange={(e) => setSelectedWaiter(e.target.value)}
                 className="w-full px-3 py-1.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-neutral-100 text-xs focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -297,7 +298,7 @@ export const RestaurantTipsReportModal: React.FC<RestaurantTipsReportModalProps>
                     {w}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="relative">

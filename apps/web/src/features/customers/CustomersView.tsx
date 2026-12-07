@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { Modal } from "../../components/ui/Modal";
 import { showConfirmQuestion } from "../../lib/sweetalert";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export type CustomerTier = "VIP" | "EXCELLENT" | "REGULAR" | "RISKY" | "MOROSO";
 
@@ -1044,7 +1045,7 @@ export const CustomersView: React.FC = () => {
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <select
+                <SearchableSelect
                   value={formData.docType}
                   onChange={(e) =>
                     setFormData({
@@ -1059,7 +1060,7 @@ export const CustomersView: React.FC = () => {
                   <option value="E">E - Extranjero</option>
                   <option value="G">G - Gobierno</option>
                   <option value="P">P - Pasaporte</option>
-                </select>
+                </SearchableSelect>
               </div>
               <div className="col-span-2">
                 <Input
@@ -1260,7 +1261,7 @@ export const CustomersView: React.FC = () => {
                 <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 block mb-1">
                   Puntuación (1 a 5 Estrellas)
                 </label>
-                <select
+                <SearchableSelect
                   value={formData.ratingScore}
                   onChange={(e) =>
                     setFormData({
@@ -1276,14 +1277,14 @@ export const CustomersView: React.FC = () => {
                   <option value={3.0}>3.0 - Regular / Promedio</option>
                   <option value={2.0}>2.0 - Riesgo Moderado</option>
                   <option value={1.0}>1.0 - Crítico / Moroso</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
                 <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 block mb-1">
                   Categoría Comercial (Tier)
                 </label>
-                <select
+                <SearchableSelect
                   value={formData.ratingTier}
                   onChange={(e) =>
                     setFormData({
@@ -1302,7 +1303,7 @@ export const CustomersView: React.FC = () => {
                   <option value="REGULAR">REGULAR - Cliente estándar</option>
                   <option value="RISKY">RISKY - Riesgo de atraso</option>
                   <option value="MOROSO">MOROSO - Historial con mora</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -1530,7 +1531,7 @@ export const CustomersView: React.FC = () => {
               <label className="text-xs font-semibold text-neutral-400  dark:text-neutral-200 block mb-1">
                 Categoría Comercial (Tier)
               </label>
-              <select
+              <SearchableSelect
                 value={ratingTierInput}
                 onChange={(e) =>
                   setRatingTierInput(e.target.value as CustomerTier)
@@ -1548,7 +1549,7 @@ export const CustomersView: React.FC = () => {
                 <option value="MOROSO">
                   MOROSO - Facturas Vencidas / Morosidad
                 </option>
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Notas de Calificación */}

@@ -15,6 +15,7 @@ import { sendDirectToZebra } from '../../utils/zebraPrint';
 import { useAuthStore } from '../../stores/authStore';
 import { formatMoneyUSD, formatMoneyVES } from '../../utils/formatters';
 import { useExchangeRateStore } from '../../stores/exchangeRateStore';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface BarcodeLabelModalProps {
   isOpen: boolean;
@@ -458,7 +459,7 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
                   <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
                     Presentación a Imprimir
                   </label>
-                  <select
+                  <SearchableSelect
                     value={selectedPresentationId}
                     onChange={(e) => setSelectedPresentationId(e.target.value)}
                     className="w-full h-9 px-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200"
@@ -469,7 +470,7 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
                         {p.name} {p.barcode ? `[${p.barcode}]` : ''}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               )}
 
@@ -478,7 +479,7 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
                 <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
                   Tamaño de Etiqueta
                 </label>
-                <select
+                <SearchableSelect
                   value={isCustomSize ? 'custom' : `${config.widthMm}x${config.heightMm}`}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -497,7 +498,7 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
                       {s.label}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               {isCustomSize && (
@@ -681,7 +682,7 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
                 <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
                   Tipo de Impresora / Lenguaje
                 </label>
-                <select
+                <SearchableSelect
                   value={config.printerType}
                   onChange={(e) => setConfig({ ...config, printerType: e.target.value as any })}
                   className="w-full h-9 px-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200"
@@ -690,21 +691,21 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
                   <option value="zpl">Zebra ZPL (Directo a Impresora / Red / Socket)</option>
                   <option value="tspl">TSC / Gprinter (Lenguaje TSPL)</option>
                   <option value="epl">Zebra EPL (Modelos Clásicos Eltron)</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
                   Resolución / Densidad (DPI)
                 </label>
-                <select
+                <SearchableSelect
                   value={config.dpi}
                   onChange={(e) => setConfig({ ...config, dpi: Number(e.target.value) as any })}
                   className="w-full h-9 px-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200"
                 >
                   <option value={203}>203 DPI (8 dots/mm - Zebra GK420t, ZD220, ZD230)</option>
                   <option value={300}>300 DPI (12 dots/mm - Zebra ZD421, GX430t)</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -808,7 +809,7 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
                     <label className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400 mb-1">
                       Canal de Conexión
                     </label>
-                    <select
+                    <SearchableSelect
                       value={config.zebraConnection || 'browser_print'}
                       onChange={(e) => setConfig({ ...config, zebraConnection: e.target.value as any })}
                       className="w-full h-8 px-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200"
@@ -817,7 +818,7 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({
                       <option value="network_ip">Red TCP Socket (IP Directa en Red Puerto 9100)</option>
                       <option value="windows_printer">Cola de Impresión de Windows (Spooler Local)</option>
                       <option value="web_usb">WebUSB Nativo (Chrome / Edge USB)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   {config.zebraConnection === 'network_ip' && (

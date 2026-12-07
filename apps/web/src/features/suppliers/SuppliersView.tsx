@@ -41,6 +41,7 @@ import {
   Copy,
   Check,
 } from "lucide-react";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface Supplier {
   id: string;
@@ -726,7 +727,7 @@ export const SuppliersView: React.FC = () => {
           {/* Quick Filters */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Status Filter */}
-            <select
+            <SearchableSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
               className="py-2 px-3 text-xs border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 text-neutral-800 dark:text-neutral-200"
@@ -734,10 +735,10 @@ export const SuppliersView: React.FC = () => {
               <option value="all">Todos los Estados</option>
               <option value="active">Solo Activos</option>
               <option value="inactive">Solo Inactivos</option>
-            </select>
+            </SearchableSelect>
 
             {/* Debt Filter */}
-            <select
+            <SearchableSelect
               value={debtFilter}
               onChange={(e) => setDebtFilter(e.target.value as any)}
               className="py-2 px-3 text-xs border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 text-neutral-800 dark:text-neutral-200"
@@ -745,10 +746,10 @@ export const SuppliersView: React.FC = () => {
               <option value="all">Todas las Deudas</option>
               <option value="with_debt">Con Saldo Pendiente</option>
               <option value="solvent">Solventes ($0)</option>
-            </select>
+            </SearchableSelect>
 
             {/* Credit Filter */}
-            <select
+            <SearchableSelect
               value={creditFilter}
               onChange={(e) => setCreditFilter(e.target.value as any)}
               className="py-2 px-3 text-xs border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 text-neutral-800 dark:text-neutral-200"
@@ -756,7 +757,7 @@ export const SuppliersView: React.FC = () => {
               <option value="all">Todos los Términos</option>
               <option value="credit">A Crédito (&gt; 0 días)</option>
               <option value="cash">Contado (0 días)</option>
-            </select>
+            </SearchableSelect>
 
             {/* View Mode Switcher */}
             <div className="flex items-center border border-neutral-300 dark:border-neutral-700 rounded-lg overflow-hidden p-0.5 bg-neutral-100 dark:bg-neutral-800 ml-auto sm:ml-0">
@@ -1500,7 +1501,7 @@ export const SuppliersView: React.FC = () => {
                     <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                       Banco Receptor
                     </label>
-                    <select
+                    <SearchableSelect
                       value={formData.bankName}
                       onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
                       className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1511,14 +1512,14 @@ export const SuppliersView: React.FC = () => {
                           {b.code !== 'OTHER' ? `${b.code} - ` : ''}{b.name}
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   <div>
                     <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                       Tipo de Cuenta
                     </label>
-                    <select
+                    <SearchableSelect
                       value={formData.accountType}
                       onChange={(e) => setFormData({ ...formData, accountType: e.target.value })}
                       className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1527,7 +1528,7 @@ export const SuppliersView: React.FC = () => {
                       <option value="SAVINGS">Cuenta de Ahorros</option>
                       <option value="CUSTODY_USD">Custodia Moneda Extranjera (USD)</option>
                       <option value="INTERNATIONAL">Cuenta Internacional (SWIFT / ABA)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -1626,7 +1627,7 @@ export const SuppliersView: React.FC = () => {
                     <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                       Banco Pago Móvil
                     </label>
-                    <select
+                    <SearchableSelect
                       value={formData.pagoMovilBank}
                       onChange={(e) => setFormData({ ...formData, pagoMovilBank: e.target.value })}
                       className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1637,7 +1638,7 @@ export const SuppliersView: React.FC = () => {
                           {b.code} - {b.name}
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   <div>
@@ -1803,7 +1804,7 @@ export const SuppliersView: React.FC = () => {
                       onChange={(e) => setCatalogSearch(e.target.value)}
                       className="w-full px-3 py-1.5 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg mb-1.5 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100"
                     />
-                    <select
+                    <SearchableSelect
                       value={selectedProductId}
                       onChange={(e) => handleSelectCatalogProduct(e.target.value)}
                       required
@@ -1816,7 +1817,7 @@ export const SuppliersView: React.FC = () => {
                           {p.name}
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   <div>

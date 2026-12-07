@@ -37,6 +37,7 @@ import {
   DEFAULT_LICENSE_PRICING_RATES,
   formatMoneyUSD,
 } from '@ero/shared';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 const AVAILABLE_MODULES: Array<{ key: string; label: string }> = [
   { key: 'dashboards', label: 'Dashboards Dinámicos' },
@@ -1408,7 +1409,7 @@ export const LicensesView: React.FC = () => {
                 <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Tipo de Licencia *
                 </label>
-                <select
+                <SearchableSelect
                   value={issueForm.type}
                   onChange={(e) =>
                     setIssueForm({
@@ -1423,7 +1424,7 @@ export const LicensesView: React.FC = () => {
                   </option>
                   <option value="perpetua">Perpetua (Sin caducidad)</option>
                   <option value="trial">Demostración / Trial (30 días)</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               {issueForm.type === "temporal" && (
@@ -1431,7 +1432,7 @@ export const LicensesView: React.FC = () => {
                   <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                     Duración en Meses *
                   </label>
-                  <select
+                  <SearchableSelect
                     value={issueForm.durationMonths}
                     onChange={(e) =>
                       setIssueForm({
@@ -1447,7 +1448,7 @@ export const LicensesView: React.FC = () => {
                     <option value={12}>12 Meses (1 Año)</option>
                     <option value={24}>24 Meses (2 Años)</option>
                     <option value={36}>36 Meses (3 Años)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               )}
             </div>

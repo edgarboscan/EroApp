@@ -41,6 +41,7 @@ import {
   formatMoneyVES,
   formatExchangeRate,
 } from "@ero/shared";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface QuotationInvoicePayment {
   id: string;
@@ -1549,7 +1550,7 @@ export const QuotationsView: React.FC = () => {
                       Cliente Solicitante *
                     </label>
                     <div className="flex items-center gap-1.5">
-                      <select
+                      <SearchableSelect
                         value={selectedCustomerId}
                         onChange={(e) => {
                           const targetCustomer = availableCustomers.find((c) => c.id === e.target.value);
@@ -1572,7 +1573,7 @@ export const QuotationsView: React.FC = () => {
                             </option>
                           ))
                         )}
-                      </select>
+                      </SearchableSelect>
                       <Button
                         type="button"
                         variant="outline"
@@ -1663,7 +1664,7 @@ export const QuotationsView: React.FC = () => {
                           <tr key={idx} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-800/40">
                             <td className="py-2 px-3">
                               <div className="flex items-center gap-1.5">
-                                <select
+                                <SearchableSelect
                                   value={item.productId}
                                   onChange={(e) =>
                                     handleItemChange(
@@ -1683,7 +1684,7 @@ export const QuotationsView: React.FC = () => {
                                       </option>
                                     ))
                                   )}
-                                </select>
+                                </SearchableSelect>
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -1915,7 +1916,7 @@ bg-sky-50/60 dark:bg-sky-950/30 p-4 rounded-lg border border-sky-200 dark:border
                       <label className="block text-xs font-medium text-neutral-400 mb-1">
                         Depósito de Despacho (Reserva de Stock) <span className="text-red-500">*</span>
                       </label>
-                      <select
+                      <SearchableSelect
                         required
                         value={selectedWarehouseId || verificationResult?.warehouseId || (warehouses[0]?.id ?? "")}
                         onChange={(e) => {
@@ -1933,7 +1934,7 @@ bg-sky-50/60 dark:bg-sky-950/30 p-4 rounded-lg border border-sky-200 dark:border
                             {w.name}
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
 
                     {/* Verificación de Precios & Existencias en Depósito */}
@@ -2139,7 +2140,7 @@ bg-sky-50/60 dark:bg-sky-950/30 p-4 rounded-lg border border-sky-200 dark:border
                       <label className="block text-xs font-medium text-neutral-400 mb-1">
                         Tipo / Modo de Facturación
                       </label>
-                      <select
+                      <SearchableSelect
                         value={salesInvoiceMode}
                         onChange={(e) => setSalesInvoiceMode(e.target.value as any)}
                         className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -2153,7 +2154,7 @@ bg-sky-50/60 dark:bg-sky-950/30 p-4 rounded-lg border border-sky-200 dark:border
                         <option value="no_fiscal">
                           No Fiscal / Nota Interna (Sin Nº Control SENIAT)
                         </option>
-                      </select>
+                      </SearchableSelect>
                       <p className="text-[11px] text-neutral-400 mt-1">
                         {salesInvoiceMode === "free_form" &&
                           "Modo Forma Libre: requiere número de control pre-impreso autorizado por el SENIAT."}
@@ -2345,7 +2346,7 @@ bg-sky-50/60 dark:bg-sky-950/30 p-4 rounded-lg border border-sky-200 dark:border
                                       <label className="block text-[11px] font-medium text-neutral-400 mb-1">
                                         Método <span className="text-red-500">*</span>
                                       </label>
-                                      <select
+                                      <SearchableSelect
                                         value={line.method}
                                         onChange={(e) =>
                                           handlePaymentLineChange(line.id, "method", e.target.value)
@@ -2360,7 +2361,7 @@ bg-sky-50/60 dark:bg-sky-950/30 p-4 rounded-lg border border-sky-200 dark:border
                                         <option value="CREDIT_CARD">Tarjeta de Crédito</option>
                                         <option value="ZELLE">Zelle (USD)</option>
                                         <option value="OTHER">Otro Medio</option>
-                                      </select>
+                                      </SearchableSelect>
                                     </div>
 
                                     {/* Monto USD */}
@@ -2409,7 +2410,7 @@ bg-sky-50/60 dark:bg-sky-950/30 p-4 rounded-lg border border-sky-200 dark:border
                                       <label className="block text-[11px] font-medium text-neutral-400 mb-1">
                                         Cuenta Receptora <span className="text-red-500">*</span>
                                       </label>
-                                      <select
+                                      <SearchableSelect
                                         required
                                         value={line.bankAccountId}
                                         onChange={(e) =>
@@ -2429,7 +2430,7 @@ bg-sky-50/60 dark:bg-sky-950/30 p-4 rounded-lg border border-sky-200 dark:border
                                             ))}
                                           </>
                                         )}
-                                      </select>
+                                      </SearchableSelect>
                                     </div>
                                   </div>
 

@@ -70,6 +70,7 @@ import {
   isSupervisorOrAdminRole,
   canAuthorizeOperations,
 } from "@ero/shared";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export interface ProductPresentationPOS {
   id: string;
@@ -2256,7 +2257,7 @@ export const POSRegister: React.FC = () => {
                   Cargando cajas disponibles...
                 </div>
               ) : (
-                <select
+                <SearchableSelect
                   value={openRegisterId}
                   onChange={(e) => setOpenRegisterId(e.target.value)}
                   className="w-full h-9 px-3 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -2284,7 +2285,7 @@ export const POSRegister: React.FC = () => {
                       </option>
                     );
                   })}
-                </select>
+                </SearchableSelect>
               )}
               {openRegisterId && (
                 <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
@@ -3458,7 +3459,7 @@ export const POSRegister: React.FC = () => {
                 <label className="block text-neutral-600 dark:text-neutral-400 mb-1">
                   Medio de Pago
                 </label>
-                <select
+                <SearchableSelect
                   value={currentMethod}
                   onChange={(e) => {
                     const m = e.target.value;
@@ -3481,7 +3482,7 @@ export const POSRegister: React.FC = () => {
                         {m.name} {m.appliesIGTF ? "[+3% IGTF]" : ""}
                       </option>
                     ))}
-                </select>
+                </SearchableSelect>
               </div>
               <div>
                 <div className="flex justify-between items-center mb-1">
@@ -3805,7 +3806,7 @@ export const POSRegister: React.FC = () => {
               <label className="block font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
                 Tipo
               </label>
-              <select
+              <SearchableSelect
                 value={newCustomerDocType}
                 onChange={(e) => setNewCustomerDocType(e.target.value as any)}
                 className="w-full h-9 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
@@ -3815,7 +3816,7 @@ export const POSRegister: React.FC = () => {
                 <option value="J">J - Jurídico</option>
                 <option value="G">G - Gubernamental</option>
                 <option value="P">P - Pasaporte</option>
-              </select>
+              </SearchableSelect>
             </div>
             <div className="col-span-2">
               <div className="flex items-center justify-between mb-1">
@@ -4186,7 +4187,7 @@ export const POSRegister: React.FC = () => {
                 <label className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400 mb-1">
                   Tipo Doc
                 </label>
-                <select
+                <SearchableSelect
                   value={customerDocType}
                   onChange={(e) => setCustomerDocType(e.target.value as any)}
                   className="w-full h-8 px-2 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-sky-500"
@@ -4196,7 +4197,7 @@ export const POSRegister: React.FC = () => {
                   <option value="J">J - Jurídico</option>
                   <option value="G">G - Gubernamental</option>
                   <option value="P">P - Pasaporte</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>

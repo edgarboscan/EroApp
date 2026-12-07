@@ -30,6 +30,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { formatMoneyVES, formatMoneyUSD } from "@ero/shared";
 import { useNavigate } from "react-router-dom";
 import { downloadAccountingFile } from "./accountingExportHelper";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface AccountItem {
   id: string;
@@ -401,7 +402,7 @@ export const ChartOfAccountsView: React.FC = () => {
           </div>
 
           <div>
-            <select
+            <SearchableSelect
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#242526] text-[#333333] dark:text-[#E0E0E0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#007BFF] dark:focus:ring-[#3D91FF] text-sm"
@@ -414,11 +415,11 @@ export const ChartOfAccountsView: React.FC = () => {
               <option value="COST">5 - Costos</option>
               <option value="EXPENSE">6 - Gastos Operacionales</option>
               <option value="ORDER">8 - Cuentas de Orden</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
-            <select
+            <SearchableSelect
               value={levelFilter}
               onChange={(e) => setLevelFilter(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#242526] text-[#333333] dark:text-[#E0E0E0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#007BFF] dark:focus:ring-[#3D91FF] text-sm"
@@ -428,7 +429,7 @@ export const ChartOfAccountsView: React.FC = () => {
               <option value="2">Nivel 2 - Subgrupo</option>
               <option value="3">Nivel 3 - Rubro</option>
               <option value="4">Nivel 4 - Cuenta Detalle</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="flex items-center justify-end">
@@ -639,7 +640,7 @@ export const ChartOfAccountsView: React.FC = () => {
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
                 Nivel Jerárquico <span className="text-red-500">*</span>
               </label>
-              <select
+              <SearchableSelect
                 value={formData.level}
                 onChange={(e) =>
                   setFormData({
@@ -654,7 +655,7 @@ export const ChartOfAccountsView: React.FC = () => {
                 <option value={3}>3 - Rubro</option>
                 <option value={4}>4 - Cuenta de Mayor</option>
                 <option value={5}>5 - Subcuenta de Detalle</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -679,7 +680,7 @@ export const ChartOfAccountsView: React.FC = () => {
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
                 Tipo de Cuenta
               </label>
-              <select
+              <SearchableSelect
                 value={formData.accountType}
                 onChange={(e) =>
                   setFormData({
@@ -696,14 +697,14 @@ export const ChartOfAccountsView: React.FC = () => {
                 <option value="COST">5 - Costo</option>
                 <option value="EXPENSE">6 - Gasto Operacional</option>
                 <option value="ORDER">8 - Cuenta de Orden</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
                 Clasificación NIIF
               </label>
-              <select
+              <SearchableSelect
                 value={formData.classification}
                 onChange={(e) =>
                   setFormData({
@@ -718,14 +719,14 @@ export const ChartOfAccountsView: React.FC = () => {
                 <option value="OPERATING">Operacional</option>
                 <option value="FINANCIAL">Financiero</option>
                 <option value="OTHER">Otro</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
                 Naturaleza de Saldo
               </label>
-              <select
+              <SearchableSelect
                 value={formData.normalBalance}
                 onChange={(e) =>
                   setFormData({
@@ -737,7 +738,7 @@ export const ChartOfAccountsView: React.FC = () => {
               >
                 <option value="DEBIT">Deudora (Débito)</option>
                 <option value="CREDIT">Acreedora (Crédito)</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

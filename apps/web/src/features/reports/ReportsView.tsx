@@ -37,6 +37,7 @@ import {
   formatMoneyVES,
   formatNumber,
 } from '@ero/shared';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 type ReportTab =
   | 'sales'
@@ -918,7 +919,7 @@ export const ReportsView: React.FC = () => {
             <div className="flex items-center gap-1.5">
               <CreditCard className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
               <span className="font-medium text-neutral-700 dark:text-neutral-300">Medio:</span>
-              <select
+              <SearchableSelect
                 value={selectedMethod}
                 onChange={(e) => setSelectedMethod(e.target.value)}
                 className="h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 text-xs"
@@ -932,7 +933,7 @@ export const ReportsView: React.FC = () => {
                 <option value="ZELLE">Zelle USD</option>
                 <option value="BIOPAGO">Biopago BDV</option>
                 <option value="CASHEA">Cashea</option>
-              </select>
+              </SearchableSelect>
             </div>
           )}
 
@@ -940,7 +941,7 @@ export const ReportsView: React.FC = () => {
             <div className="flex items-center gap-1.5">
               <User className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
               <span className="font-medium text-neutral-700 dark:text-neutral-300">Mesero:</span>
-              <select
+              <SearchableSelect
                 value={selectedWaiter}
                 onChange={(e) => setSelectedWaiter(e.target.value)}
                 className="h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 text-xs"
@@ -951,7 +952,7 @@ export const ReportsView: React.FC = () => {
                     {w.waiterName} ({w.ordersCount})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           )}
 
@@ -959,7 +960,7 @@ export const ReportsView: React.FC = () => {
             <div className="flex items-center gap-1.5">
               <Landmark className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
               <span className="font-medium text-neutral-700 dark:text-neutral-300">Cuenta:</span>
-              <select
+              <SearchableSelect
                 value={selectedAccountId}
                 onChange={(e) => setSelectedAccountId(e.target.value)}
                 className="h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 text-xs font-mono max-w-[240px]"
@@ -969,7 +970,7 @@ export const ReportsView: React.FC = () => {
                     [{acc.bankCode}] {acc.bankName} - {acc.accountNumber?.slice(-8)} ({acc.currency})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           )}
 
@@ -991,7 +992,7 @@ export const ReportsView: React.FC = () => {
               <div className="flex items-center gap-1.5">
                 <CreditCard className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
                 <span className="font-medium text-neutral-700 dark:text-neutral-300">Medio:</span>
-                <select
+                <SearchableSelect
                   value={selectedMethod}
                   onChange={(e) => setSelectedMethod(e.target.value)}
                   className="h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 text-xs"
@@ -1001,13 +1002,13 @@ export const ReportsView: React.FC = () => {
                   <option value="ZELLE">Zelle USD</option>
                   <option value="WIRE_TRANSFER_USD">Transferencia Extranjera</option>
                   <option value="CRYPTO">Cripto / USDT</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
                 <span className="font-medium text-neutral-700 dark:text-neutral-300">Origen:</span>
-                <select
+                <SearchableSelect
                   value={selectedOrigin}
                   onChange={(e) => setSelectedOrigin(e.target.value)}
                   className="h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 text-xs"
@@ -1015,7 +1016,7 @@ export const ReportsView: React.FC = () => {
                   <option value="ALL">Todos los Orígenes</option>
                   <option value="POS">Punto de Venta POS</option>
                   <option value="ADMIN">Venta Administrativa</option>
-                </select>
+                </SearchableSelect>
               </div>
             </>
           )}
@@ -1025,7 +1026,7 @@ export const ReportsView: React.FC = () => {
               <div className="flex items-center gap-1.5">
                 <ArrowUpDown className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
                 <span className="font-medium text-neutral-700 dark:text-neutral-300">Flujo:</span>
-                <select
+                <SearchableSelect
                   value={selectedFlowType}
                   onChange={(e) => setSelectedFlowType(e.target.value as any)}
                   className="h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 text-xs"
@@ -1033,13 +1034,13 @@ export const ReportsView: React.FC = () => {
                   <option value="ALL">Ingresos & Egresos</option>
                   <option value="IN">Solo Ingresos (Entradas)</option>
                   <option value="OUT">Solo Egresos (Salidas)</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex items-center gap-1.5">
                 <CreditCard className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
                 <span className="font-medium text-neutral-700 dark:text-neutral-300">Medio:</span>
-                <select
+                <SearchableSelect
                   value={selectedMethod}
                   onChange={(e) => setSelectedMethod(e.target.value)}
                   className="h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 text-xs"
@@ -1054,13 +1055,13 @@ export const ReportsView: React.FC = () => {
                   <option value="WIRE_TRANSFER">Transferencia Bancaria</option>
                   <option value="BIOPAGO">Biopago BDV</option>
                   <option value="CASHEA">Cashea</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400" />
                 <span className="font-medium text-neutral-700 dark:text-neutral-300">Origen:</span>
-                <select
+                <SearchableSelect
                   value={selectedOrigin}
                   onChange={(e) => setSelectedOrigin(e.target.value)}
                   className="h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 text-xs"
@@ -1071,7 +1072,7 @@ export const ReportsView: React.FC = () => {
                   <option value="COLLECTIONS">Cobranzas de Créditos (CxC)</option>
                   <option value="PURCHASE_PAYMENTS">Pagos a Proveedores (CxP)</option>
                   <option value="CASH_MOVEMENTS">Arqueos & Mov. Manuales</option>
-                </select>
+                </SearchableSelect>
               </div>
             </>
           )}

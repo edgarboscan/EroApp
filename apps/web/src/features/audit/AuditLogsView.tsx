@@ -22,6 +22,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Badge } from '../../components/ui/Badge';
 import { AuditLogEntry } from '@ero/shared';
 import { useAuthStore } from '../../stores/authStore';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export const AuditLogsView: React.FC = () => {
   const { token, activeBranchId } = useAuthStore();
@@ -210,7 +211,7 @@ export const AuditLogsView: React.FC = () => {
             <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
               Módulo del Sistema
             </label>
-            <select
+            <SearchableSelect
               value={selectedModule}
               onChange={(e) => setSelectedModule(e.target.value)}
               className="w-full h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 text-xs text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-[#007BFF] dark:focus-visible:ring-[#3D91FF]"
@@ -222,7 +223,7 @@ export const AuditLogsView: React.FC = () => {
               <option value="inventory">Inventario & Kardex</option>
               <option value="treasury">Tesorería & Bancos</option>
               <option value="config">Configuración & Reglas</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="sm:col-span-2">

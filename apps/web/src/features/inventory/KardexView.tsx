@@ -26,6 +26,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { formatMoneyUSD, formatMoneyVES, formatNumber } from '../../utils/formatters';
 import { PdfViewerModal } from '../../components/ui/PdfViewerModal';
 import { HierarchySearchModal, HierarchySelection } from '../../components/search';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export type KardexModel = 'physical' | 'valued';
 export type KardexCurrency = 'BOTH' | 'USD' | 'VES';
@@ -1081,7 +1082,7 @@ export const KardexView: React.FC = () => {
               <FolderTree className="w-3.5 h-3.5 text-sky-600" />
               1. Departamento:
             </label>
-            <select
+            <SearchableSelect
               value={selectedDepartment}
               onChange={(e) => setSelectedDepartment(e.target.value)}
               className="w-full h-8 px-2.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]"
@@ -1092,7 +1093,7 @@ export const KardexView: React.FC = () => {
                   {d.code} - {d.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
@@ -1100,7 +1101,7 @@ export const KardexView: React.FC = () => {
               <Boxes className="w-3.5 h-3.5 text-emerald-600" />
               2. Grupo:
             </label>
-            <select
+            <SearchableSelect
               value={selectedGroup}
               disabled={!selectedDepartment}
               onChange={(e) => setSelectedGroup(e.target.value)}
@@ -1114,7 +1115,7 @@ export const KardexView: React.FC = () => {
                   {g.code} - {g.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
@@ -1122,7 +1123,7 @@ export const KardexView: React.FC = () => {
               <Tags className="w-3.5 h-3.5 text-indigo-600" />
               3. Subgrupo:
             </label>
-            <select
+            <SearchableSelect
               value={selectedSubgroup}
               disabled={!selectedGroup}
               onChange={(e) => setSelectedSubgroup(e.target.value)}
@@ -1136,7 +1137,7 @@ export const KardexView: React.FC = () => {
                   {sg.code} - {sg.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
         </div>
 
@@ -1153,7 +1154,7 @@ export const KardexView: React.FC = () => {
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={selectedType}
             onChange={(e) => setSelectedType(e.target.value)}
             className="h-8 px-2.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]"
@@ -1165,7 +1166,7 @@ export const KardexView: React.FC = () => {
             <option value="TRANSFER_OUT">Traslados Salientes (-)</option>
             <option value="ADJUST_IN">Ajustes Entrada (+)</option>
             <option value="ADJUST_OUT">Ajustes Salida (Merma -)</option>
-          </select>
+          </SearchableSelect>
 
           <div className="flex items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-300">
             <Calendar className="w-3.5 h-3.5 text-neutral-400" />

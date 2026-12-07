@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { formatNumber, formatCurrency } from "@ero/shared";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export interface BankAccount {
   id: string;
@@ -773,7 +774,7 @@ export const BankReconciliationView: React.FC = () => {
             <label className="block text-xs font-medium text-neutral-400 mb-1">
               Sucursal Asignada
             </label>
-            <select
+            <SearchableSelect
               value={selectedBranchId}
               onChange={(e) => setSelectedBranchId(e.target.value)}
               className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-400 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500 font-mono"
@@ -784,7 +785,7 @@ export const BankReconciliationView: React.FC = () => {
                   {b.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Cuenta Bancaria */}
@@ -792,7 +793,7 @@ export const BankReconciliationView: React.FC = () => {
             <label className="block text-xs font-medium text-neutral-400 mb-1">
               Cuenta a Conciliar
             </label>
-            <select
+            <SearchableSelect
               value={selectedAccountId}
               onChange={(e) => setSelectedAccountId(e.target.value)}
               className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-400 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500 font-medium font-mono"
@@ -806,7 +807,7 @@ export const BankReconciliationView: React.FC = () => {
                   {a.branchName}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Fecha Inicio */}
@@ -1166,7 +1167,7 @@ export const BankReconciliationView: React.FC = () => {
 
               {/* Filtro de Estado */}
               <div>
-                <select
+                <SearchableSelect
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value as any)}
                   className="w-full py-1.5 px-2 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-400 dark:text-neutral-200 focus:outline-none focus:ring-sky-500"
@@ -1174,12 +1175,12 @@ export const BankReconciliationView: React.FC = () => {
                   <option value="ALL">Todos los Estados</option>
                   <option value="PENDING">Solo Pendientes</option>
                   <option value="RECONCILED">Solo Conciliados</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               {/* Filtro de Tipo */}
               <div>
-                <select
+                <SearchableSelect
                   value={filterType}
                   onChange={(e) => setFilterType(e.target.value as any)}
                   className="w-full py-1.5 px-2  text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-400 dark:text-neutral-200 focus:outline-none focus:ring-sky-500"
@@ -1187,7 +1188,7 @@ export const BankReconciliationView: React.FC = () => {
                   <option value="ALL">Ingresos y Egresos</option>
                   <option value="INFLOW">Solo Ingresos (+)</option>
                   <option value="OUTFLOW">Solo Egresos (-)</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               {/* Filtro de Monto */}
@@ -1568,7 +1569,7 @@ export const BankReconciliationView: React.FC = () => {
             <label className="block text-xs font-medium text-neutral-400 mb-1">
               Tipo de Movimiento
             </label>
-            <select
+            <SearchableSelect
               value={adjustForm.movementType}
               onChange={(e) =>
                 setAdjustForm({
@@ -1584,7 +1585,7 @@ export const BankReconciliationView: React.FC = () => {
               <option value="DEPOSIT">
                 Depósito / Nota de Crédito / Interés (+)
               </option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <Input

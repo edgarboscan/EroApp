@@ -20,6 +20,7 @@ import { toast } from 'sonner';
 import { useAuthStore } from '../../stores/authStore';
 import { formatMoneyVES } from '@ero/shared';
 import { downloadAccountingFile } from './accountingExportHelper';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface TrialBalanceAccount {
   id: string;
@@ -216,7 +217,7 @@ export const TrialBalanceView: React.FC = () => {
             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
               Nivel de Profundidad
             </label>
-            <select
+            <SearchableSelect
               value={level}
               onChange={(e) => setLevel(parseInt(e.target.value, 10))}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#242526] text-[#333333] dark:text-[#E0E0E0] rounded-lg text-sm"
@@ -226,7 +227,7 @@ export const TrialBalanceView: React.FC = () => {
               <option value={3}>Nivel 3 - Rubros</option>
               <option value={4}>Nivel 4 - Cuentas de Mayor</option>
               <option value={5}>Nivel 5 - Todo el detalle analítico</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>

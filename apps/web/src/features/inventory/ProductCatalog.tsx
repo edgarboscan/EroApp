@@ -43,6 +43,7 @@ import { ProductStockLotsModal } from "./ProductStockLotsModal";
 import { BarcodeLabelModal } from "./BarcodeLabelModal";
 import { generateEan13 } from "../../utils/barcode";
 import { HierarchySearchModal, HierarchySelection } from "../../components/search";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 // Interfaces de Producto
 export interface ProductSkuItem {
@@ -1865,7 +1866,7 @@ export const ProductCatalog: React.FC = () => {
             <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
               Departamento
             </label>
-            <select
+            <SearchableSelect
               value={selectedDepartment}
               onChange={(e) => {
                 setSelectedDepartment(e.target.value);
@@ -1880,7 +1881,7 @@ export const ProductCatalog: React.FC = () => {
                   {d.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Grupo */}
@@ -1888,7 +1889,7 @@ export const ProductCatalog: React.FC = () => {
             <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
               Grupo
             </label>
-            <select
+            <SearchableSelect
               value={selectedGroup}
               onChange={(e) => {
                 setSelectedGroup(e.target.value);
@@ -1909,7 +1910,7 @@ export const ProductCatalog: React.FC = () => {
                     {g.name}
                   </option>
                 ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Subgrupo */}
@@ -1917,7 +1918,7 @@ export const ProductCatalog: React.FC = () => {
             <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
               Subgrupo
             </label>
-            <select
+            <SearchableSelect
               value={selectedSubgroup}
               onChange={(e) => setSelectedSubgroup(e.target.value)}
               disabled={!selectedGroup}
@@ -1931,7 +1932,7 @@ export const ProductCatalog: React.FC = () => {
                     {sg.name}
                   </option>
                 ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Estado de Stock */}
@@ -1939,7 +1940,7 @@ export const ProductCatalog: React.FC = () => {
             <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
               Existencia en Depósito
             </label>
-            <select
+            <SearchableSelect
               value={stockFilter}
               onChange={(e: any) => setStockFilter(e.target.value)}
               className="w-full h-9 px-3 text-xs bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-400 dark:text-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -1948,7 +1949,7 @@ export const ProductCatalog: React.FC = () => {
               <option value="in_stock">Con Stock Disponible</option>
               <option value="low_stock">Stock Crítico / Mínimo</option>
               <option value="out_of_stock">Agotados (Stock 0)</option>
-            </select>
+            </SearchableSelect>
           </div>
         </div>
       </Card>
@@ -2175,7 +2176,7 @@ export const ProductCatalog: React.FC = () => {
                   <label className="block text-xs font-semibold text-[#333333] dark:text-[#E0E0E0]  mb-1">
                     Tipo de Producto
                   </label>
-                  <select
+                  <SearchableSelect
                     value={productForm.productType}
                     onChange={(e: any) => {
                       const newType = e.target.value;
@@ -2194,7 +2195,7 @@ export const ProductCatalog: React.FC = () => {
                     <option value="service">Servicio</option>
                     <option value="kit">Producto Compuesto / Receta (Kit)</option>
                     <option value="raw_material">Materia Prima</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {/* Marca con buscador integrado y botón rápido */}
@@ -2376,7 +2377,7 @@ export const ProductCatalog: React.FC = () => {
                       + Gestionar
                     </button>
                   </div>
-                  <select
+                  <SearchableSelect
                     value={productForm.unitOfMeasure}
                     onChange={(e) =>
                       setProductForm({
@@ -2391,7 +2392,7 @@ export const ProductCatalog: React.FC = () => {
                         {u.code} - {u.name}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {/* Departamento */}
@@ -2410,7 +2411,7 @@ export const ProductCatalog: React.FC = () => {
                       <span>Buscar Jerarquía</span>
                     </button>
                   </div>
-                  <select
+                  <SearchableSelect
                     value={productForm.departmentId}
                     onChange={(e) =>
                       setProductForm({
@@ -2428,7 +2429,7 @@ export const ProductCatalog: React.FC = () => {
                         {d.name}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {/* Grupo */}
@@ -2436,7 +2437,7 @@ export const ProductCatalog: React.FC = () => {
                   <label className="block text-xs font-semibold text-[#333333] dark:text-[#E0E0E0]  mb-1">
                     Grupo
                   </label>
-                  <select
+                  <SearchableSelect
                     value={productForm.groupId}
                     onChange={(e) =>
                       setProductForm({
@@ -2454,7 +2455,7 @@ export const ProductCatalog: React.FC = () => {
                         {g.name}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 
@@ -2464,7 +2465,7 @@ export const ProductCatalog: React.FC = () => {
                   <label className="block text-xs font-semibold text-[#333333] dark:text-[#E0E0E0]  mb-1">
                     Subgrupo
                   </label>
-                  <select
+                  <SearchableSelect
                     value={productForm.subgroupId}
                     onChange={(e) =>
                       setProductForm({
@@ -2481,7 +2482,7 @@ export const ProductCatalog: React.FC = () => {
                         {sg.name}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="sm:col-span-2">
@@ -2592,7 +2593,7 @@ export const ProductCatalog: React.FC = () => {
                   <label className="block text-xs font-semibold text-[#333333] dark:text-[#E0E0E0]  mb-1">
                     Moneda de Catálogo
                   </label>
-                  <select
+                  <SearchableSelect
                     value={productForm.currency}
                     onChange={(e: any) =>
                       setProductForm({
@@ -2604,7 +2605,7 @@ export const ProductCatalog: React.FC = () => {
                   >
                     <option value="USD">USD ($ - Dólar Estadounidense)</option>
                     <option value="VES">VES (Bs. - Bolívares)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 
@@ -2613,7 +2614,7 @@ export const ProductCatalog: React.FC = () => {
                   <label className="block text-xs font-semibold text-[#333333] dark:text-[#E0E0E0]  mb-1">
                     Alícuota de IVA (SENIAT)
                   </label>
-                  <select
+                  <SearchableSelect
                     value={productForm.defaultTaxRateId}
                     onChange={(e) =>
                       setProductForm({
@@ -2628,7 +2629,7 @@ export const ProductCatalog: React.FC = () => {
                         {tr.name} ({tr.rate}%)
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="flex items-center gap-3 pt-6">
@@ -2695,7 +2696,7 @@ export const ProductCatalog: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2">
                   {/* Selector rápido desde plantillas */}
-                  <select
+                  <SearchableSelect
                     onChange={(e) => {
                       if (!e.target.value) return;
                       const tmpl = effectiveTemplates.find(
@@ -2712,7 +2713,7 @@ export const ProductCatalog: React.FC = () => {
                         {t.name} (x{t.defaultMultiplier} {t.defaultUnit || "UND"})
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
 
                   <Button
                     type="button"
@@ -3082,7 +3083,7 @@ export const ProductCatalog: React.FC = () => {
                   <label className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
                     Unidad
                   </label>
-                  <select
+                  <SearchableSelect
                     value={newRecipeUom}
                     onChange={(e) => setNewRecipeUom(e.target.value)}
                     className="w-full px-3 py-2 text-xs bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg"
@@ -3092,7 +3093,7 @@ export const ProductCatalog: React.FC = () => {
                         {u.code}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div className="sm:col-span-2">
                   <Button
@@ -3657,7 +3658,7 @@ export const ProductCatalog: React.FC = () => {
                 <label className="block text-xs font-semibold text-[#333333] dark:text-[#E0E0E0]  mb-1">
                   Unidad de Empaque
                 </label>
-                <select
+                <SearchableSelect
                   value={presForm.defaultUnit}
                   onChange={(e) =>
                     setPresForm({ ...presForm, defaultUnit: e.target.value })
@@ -3669,7 +3670,7 @@ export const ProductCatalog: React.FC = () => {
                       {u.code}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 

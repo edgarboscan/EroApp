@@ -3,6 +3,7 @@ import { Plus, Edit2, Trash2, Check, AlertCircle } from 'lucide-react';
 import type { RestaurantTable } from '@ero/shared';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface TableManagementModalProps {
   isOpen: boolean;
@@ -253,7 +254,7 @@ export const TableManagementModal: React.FC<TableManagementModalProps> = ({
                 <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Zona / Ambiente
                 </label>
-                <select
+                <SearchableSelect
                   value={zone}
                   onChange={(e) => setZone(e.target.value)}
                   className="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-neutral-100 text-sm focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -263,7 +264,7 @@ export const TableManagementModal: React.FC<TableManagementModalProps> = ({
                   <option value="Barra">Barra</option>
                   <option value="VIP">VIP</option>
                   <option value="Jardín">Jardín</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>

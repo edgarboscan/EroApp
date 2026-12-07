@@ -27,6 +27,7 @@ import {
   formatExchangeRate,
 } from '@ero/shared';
 import { PdfViewerModal } from '../../components/ui/PdfViewerModal';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface BankAccountOption {
   id: string;
@@ -343,7 +344,7 @@ export const CollectionsView: React.FC = () => {
               </button>
             </div>
             <div className="flex items-center gap-2">
-              <select
+              <SearchableSelect
                 value={selectedReceivableId}
                 onChange={(e) => setSelectedReceivableId(e.target.value)}
                 className="flex-1 h-11 px-3 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 text-neutral-400  dark:text-neutral-100 rounded-lg focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -356,7 +357,7 @@ export const CollectionsView: React.FC = () => {
                     </option>
                   );
                 })}
-              </select>
+              </SearchableSelect>
               <Button
                 type="button"
                 variant="outline"
@@ -520,7 +521,7 @@ export const CollectionsView: React.FC = () => {
                   Se generará el registro en el libro de banco para la conciliación bancaria
                 </span>
               </div>
-              <select
+              <SearchableSelect
                 value={selectedBankAccountId}
                 onChange={(e) => setSelectedBankAccountId(e.target.value)}
                 required={selectedMethod?.requiresBankAccount}
@@ -541,7 +542,7 @@ export const CollectionsView: React.FC = () => {
                     {b.bankName} - {b.accountNumber.slice(-4)} ({b.currency}) • Saldo actual: {formatCurrency(b.currentBalance, b.currency)}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           )}
 
@@ -600,7 +601,7 @@ export const CollectionsView: React.FC = () => {
               </div>
               {paymentMethodCode === 'NOTA_CREDITO' ? (
                 availableCredits.length > 0 ? (
-                  <select
+                  <SearchableSelect
                     value={referenceNumber}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -625,7 +626,7 @@ export const CollectionsView: React.FC = () => {
                         {c.noteNumber} - Saldo: {formatMoneyUSD(c.amountBalance)} ({c.reasonDescription || c.reasonType})
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 ) : (
                   <div className="p-2.5 text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg">
                     El cliente no posee Notas de Crédito activas con saldo a favor disponible.

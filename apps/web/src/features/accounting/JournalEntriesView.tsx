@@ -29,6 +29,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { useExchangeRateStore } from "../../stores/exchangeRateStore";
 import { formatMoneyVES, formatMoneyUSD } from "@ero/shared";
 import { downloadAccountingFile } from "./accountingExportHelper";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface JournalEntrySummary {
   id: string;
@@ -662,7 +663,7 @@ export const JournalEntriesView: React.FC = () => {
           </div>
 
           <div>
-            <select
+            <SearchableSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#242526] text-[#333333] dark:text-[#E0E0E0] rounded-lg text-sm"
@@ -671,11 +672,11 @@ export const JournalEntriesView: React.FC = () => {
               <option value="POSTED">Asentados (Válidos)</option>
               <option value="DRAFT">En Borrador</option>
               <option value="ANNULLED">Anulados</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
-            <select
+            <SearchableSelect
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#242526] text-[#333333] dark:text-[#E0E0E0] rounded-lg text-sm"
@@ -689,7 +690,7 @@ export const JournalEntriesView: React.FC = () => {
                 Ajuste Inflación (REI)
               </option>
               <option value="CLOSING">Cierre Fiscal</option>
-            </select>
+            </SearchableSelect>
           </div>
         </div>
       </Card>
@@ -1019,7 +1020,7 @@ export const JournalEntriesView: React.FC = () => {
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
                 Tipo de Asiento
               </label>
-              <select
+              <SearchableSelect
                 value={entryType}
                 onChange={(e) => setEntryType(e.target.value as any)}
                 className="w-full px-2.5 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#242526] text-[#333333] dark:text-[#E0E0E0] rounded-lg text-xs"
@@ -1031,21 +1032,21 @@ export const JournalEntriesView: React.FC = () => {
                 <option value="INFLATION_ADJUSTMENT">
                   Ajuste Inflación REI
                 </option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
                 Moneda Base
               </label>
-              <select
+              <SearchableSelect
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as any)}
                 className="w-full px-2.5 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#242526] text-[#333333] dark:text-[#E0E0E0] rounded-lg text-xs"
               >
                 <option value="VES">Bolívares (VES)</option>
                 <option value="USD">Dólares (USD)</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
@@ -1110,7 +1111,7 @@ export const JournalEntriesView: React.FC = () => {
                   {lines.map((line, idx) => (
                     <tr key={line.id}>
                       <td className="p-1">
-                        <select
+                        <SearchableSelect
                           value={line.accountId}
                           onChange={(e) =>
                             handleLineChange(idx, "accountId", e.target.value)
@@ -1124,7 +1125,7 @@ export const JournalEntriesView: React.FC = () => {
                               {acc.code} - {acc.name}
                             </option>
                           ))}
-                        </select>
+                        </SearchableSelect>
                       </td>
                       <td className="p-1">
                         <Input

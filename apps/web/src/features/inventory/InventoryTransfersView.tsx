@@ -42,6 +42,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { formatMoneyUSD } from '../../utils/formatters';
 import { showConfirmQuestion } from '../../lib/sweetalert';
 import { PdfViewerModal } from '../../components/ui/PdfViewerModal';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export interface TransferRecord {
   id: string;
@@ -1531,7 +1532,7 @@ export const InventoryTransfersView: React.FC = () => {
                   className="w-full pl-9 pr-3 py-1.5 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs focus:outline-none focus-visible:ring-2"
                 />
               </div>
-              <select
+              <SearchableSelect
                 value={requestStatusFilter}
                 onChange={(e) => setRequestStatusFilter(e.target.value as 'ALL' | 'PENDING' | 'CONVERTED' | 'CANCELLED')}
                 className="px-3 py-1.5 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs focus:outline-none"
@@ -1540,7 +1541,7 @@ export const InventoryTransfersView: React.FC = () => {
                 <option value="PENDING">Pendientes</option>
                 <option value="CONVERTED">Importadas a Traslado</option>
                 <option value="CANCELLED">Anuladas</option>
-              </select>
+              </SearchableSelect>
               <Button
                 variant="outline"
                 size="sm"
@@ -1616,7 +1617,7 @@ export const InventoryTransfersView: React.FC = () => {
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as any)}
             className="px-3 py-1.5 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs focus:outline-none"
@@ -1624,7 +1625,7 @@ export const InventoryTransfersView: React.FC = () => {
             <option value="ALL">Todos los Estados</option>
             <option value="IN_TRANSIT">En Tránsito</option>
             <option value="RECEIVED">Recibidos</option>
-          </select>
+          </SearchableSelect>
 
           <Button
             variant="outline"
@@ -1728,7 +1729,7 @@ export const InventoryTransfersView: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-2">
                       {pendingRequestsCount > 0 && (
-                        <select
+                        <SearchableSelect
                           defaultValue=""
                           onChange={(e) => {
                             const req = transferRequests.find((r) => r.id === e.target.value);
@@ -1744,7 +1745,7 @@ export const InventoryTransfersView: React.FC = () => {
                                 {r.requestNumber} - {r.originWarehouseName} &rarr; {r.destinationWarehouseName}
                               </option>
                             ))}
-                        </select>
+                        </SearchableSelect>
                       )}
                       <input
                         ref={requestJsonInputRef}
@@ -1777,7 +1778,7 @@ export const InventoryTransfersView: React.FC = () => {
                   <div className="space-y-2">
                     <div>
                       <label className="block text-[11px] text-neutral-500 mb-0.5">Sucursal Origen</label>
-                      <select
+                      <SearchableSelect
                         value={originBranchId}
                         onChange={(e) => {
                           const bId = e.target.value;
@@ -1797,12 +1798,12 @@ export const InventoryTransfersView: React.FC = () => {
                             {b.name}
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
 
                     <div>
                       <label className="block text-[11px] text-neutral-500 mb-0.5">Depósito Origen</label>
-                      <select
+                      <SearchableSelect
                         value={originWarehouseId}
                         onChange={(e) => setOriginWarehouseId(e.target.value)}
                         className="w-full px-3 py-1.5 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
@@ -1812,7 +1813,7 @@ export const InventoryTransfersView: React.FC = () => {
                             {w.name}
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </div>
                 </div>
@@ -1825,7 +1826,7 @@ export const InventoryTransfersView: React.FC = () => {
                   <div className="space-y-2">
                     <div>
                       <label className="block text-[11px] text-neutral-500 mb-0.5">Sucursal Destino</label>
-                      <select
+                      <SearchableSelect
                         value={destinationBranchId}
                         onChange={(e) => {
                           const bId = e.target.value;
@@ -1847,12 +1848,12 @@ export const InventoryTransfersView: React.FC = () => {
                             {b.name}
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
 
                     <div>
                       <label className="block text-[11px] text-neutral-500 mb-0.5">Depósito Destino</label>
-                      <select
+                      <SearchableSelect
                         value={destinationWarehouseId}
                         onChange={(e) => setDestinationWarehouseId(e.target.value)}
                         className="w-full px-3 py-1.5 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
@@ -1862,7 +1863,7 @@ export const InventoryTransfersView: React.FC = () => {
                             {w.name}
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </div>
                 </div>
@@ -2113,7 +2114,7 @@ export const InventoryTransfersView: React.FC = () => {
                       Seleccionar Producto del Catálogo
                     </label>
                     <div className="flex gap-2">
-                      <select
+                      <SearchableSelect
                         value={newProductId}
                         onChange={(e) => setNewProductId(e.target.value)}
                         className="flex-1 px-3 py-1.5 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
@@ -2123,7 +2124,7 @@ export const InventoryTransfersView: React.FC = () => {
                             {p.sku} - {p.name} ({p.availableStock} disp.)
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                       <Button
                         type="button"
                         variant="outline"
@@ -2363,7 +2364,7 @@ export const InventoryTransfersView: React.FC = () => {
                           />
                         </td>
                         <td className="py-1 px-3 text-center">
-                          <select
+                          <SearchableSelect
                             value={it.conditionStatus}
                             onChange={(e) =>
                               handleReceptionItemChange(it.productId, 'conditionStatus', e.target.value as any)
@@ -2374,7 +2375,7 @@ export const InventoryTransfersView: React.FC = () => {
                             <option value="DAMAGED">Dañado</option>
                             <option value="SHORTAGE">Faltante</option>
                             <option value="SURPLUS">Sobrante</option>
-                          </select>
+                          </SearchableSelect>
                         </td>
                         <td className="py-2 px-3 text-center">
                           <span
@@ -2625,7 +2626,7 @@ export const InventoryTransfersView: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">Origen</label>
-              <select
+              <SearchableSelect
                 value={reqOriginBranchId}
                 onChange={(e) => {
                   const bId = e.target.value;
@@ -2640,8 +2641,8 @@ export const InventoryTransfersView: React.FC = () => {
                     {b.name}
                   </option>
                 ))}
-              </select>
-              <select
+              </SearchableSelect>
+              <SearchableSelect
                 value={reqOriginWarehouseId}
                 onChange={(e) => setReqOriginWarehouseId(e.target.value)}
                 className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
@@ -2651,12 +2652,12 @@ export const InventoryTransfersView: React.FC = () => {
                     {w.name}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">Destino</label>
-              <select
+              <SearchableSelect
                 value={reqDestBranchId}
                 onChange={(e) => {
                   const bId = e.target.value;
@@ -2671,8 +2672,8 @@ export const InventoryTransfersView: React.FC = () => {
                     {b.name}
                   </option>
                 ))}
-              </select>
-              <select
+              </SearchableSelect>
+              <SearchableSelect
                 value={reqDestWarehouseId}
                 onChange={(e) => setReqDestWarehouseId(e.target.value)}
                 className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
@@ -2682,14 +2683,14 @@ export const InventoryTransfersView: React.FC = () => {
                     {w.name}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
               <label className="block text-[11px] text-neutral-500 mb-1">Prioridad</label>
-              <select
+              <SearchableSelect
                 value={reqPriority}
                 onChange={(e) => setReqPriority(e.target.value as 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT')}
                 className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
@@ -2698,7 +2699,7 @@ export const InventoryTransfersView: React.FC = () => {
                 <option value="NORMAL">Normal</option>
                 <option value="HIGH">Alta</option>
                 <option value="URGENT">Urgente</option>
-              </select>
+              </SearchableSelect>
             </div>
             <div className="md:col-span-2">
               <label className="block text-[11px] text-neutral-500 mb-1">Observaciones</label>
@@ -2717,7 +2718,7 @@ export const InventoryTransfersView: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
               <div className="sm:col-span-6">
                 <label className="block text-[11px] text-neutral-500 mb-1">Producto</label>
-                <select
+                <SearchableSelect
                   value={reqProductId}
                   onChange={(e) => setReqProductId(e.target.value)}
                   className="w-full px-3 py-2 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs"
@@ -2727,7 +2728,7 @@ export const InventoryTransfersView: React.FC = () => {
                       {p.sku} - {p.name}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-[11px] text-neutral-500 mb-1">Cantidad</label>

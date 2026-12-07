@@ -23,6 +23,7 @@ import {
 import { useAuthStore } from '../../stores/authStore';
 import { useMailComposerStore, MailAttachmentItem } from '../../stores/mailComposerStore';
 import { toast } from 'sonner';
+import { SearchableSelect } from '../ui/SearchableSelect';
 
 type RecipientDirectoryType = 'customer' | 'supplier' | 'user' | 'custom';
 
@@ -545,7 +546,7 @@ export const MailComposerModal: React.FC = () => {
               {loadingDirectory ? (
                 <div className="py-2 text-xs text-gray-400">Cargando directorio...</div>
               ) : (
-                <select
+                <SearchableSelect
                   value={selectedContactId}
                   onChange={(e) => handleSelectContact(e.target.value)}
                   className="w-full h-9 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 text-xs text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -556,7 +557,7 @@ export const MailComposerModal: React.FC = () => {
                       {c.name} {c.subtitle ? `(${c.subtitle})` : ''} — {c.email}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               )}
             </div>
           )}

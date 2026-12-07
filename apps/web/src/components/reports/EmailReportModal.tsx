@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { toast } from 'sonner';
+import { SearchableSelect } from '../ui/SearchableSelect';
 
 export interface EmailReportModalProps {
   isOpen: boolean;
@@ -305,7 +306,7 @@ export const EmailReportModal: React.FC<EmailReportModalProps> = ({
                 <span>Cargando directorio...</span>
               </div>
             ) : (
-              <select
+              <SearchableSelect
                 value={selectedContactId}
                 onChange={(e) => handleSelectContact(e.target.value)}
                 className="w-full h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-sky-500"
@@ -316,7 +317,7 @@ export const EmailReportModal: React.FC<EmailReportModalProps> = ({
                     {c.name} {c.rif ? `(${c.rif})` : ''} - {c.email}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             )}
           </div>
         )}

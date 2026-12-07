@@ -26,6 +26,7 @@ import { InvoiceSearchModal } from "../../components/search";
 import { useEscapeKey } from "../../components/ui/Modal";
 import { PdfViewerModal } from "../../components/ui/PdfViewerModal";
 import { useExchangeRateStore } from "../../stores/exchangeRateStore";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface PayableOption {
   id: string;
@@ -342,7 +343,7 @@ export const PayablePaymentView: React.FC = () => {
                 </button>
               </div>
               <div className="flex items-center gap-2">
-                <select
+                <SearchableSelect
                   value={selectedPayableId}
                   onChange={(e) => setSelectedPayableId(e.target.value)}
                   className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -353,7 +354,7 @@ export const PayablePaymentView: React.FC = () => {
                       {p.invoiceNumber} | Saldo: ${p.amountBalance.toFixed(2)}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           )}
@@ -601,7 +602,7 @@ export const PayablePaymentView: React.FC = () => {
               <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 Método de Pago
               </label>
-              <select
+              <SearchableSelect
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500 font-mono"
@@ -620,7 +621,7 @@ export const PayablePaymentView: React.FC = () => {
                 <option value="ZELLE">
                   Zelle / Transferencia Internacional
                 </option>
-              </select>
+              </SearchableSelect>
             </div>
 
             {["TRANSFER_VES", "TRANSFER_USD", "PAGO_MOVIL", "ZELLE"].includes(paymentMethod) ? (
@@ -628,7 +629,7 @@ export const PayablePaymentView: React.FC = () => {
                 <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Cuenta Bancaria Emisora (Empresa / Tesorería)
                 </label>
-                <select
+                <SearchableSelect
                   value={selectedBankAccountId}
                   onChange={(e) => setSelectedBankAccountId(e.target.value)}
                   className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500 font-mono"
@@ -639,7 +640,7 @@ export const PayablePaymentView: React.FC = () => {
                       {acc.bankName} - {acc.accountNumber.slice(-4)} ({acc.currency}) | Saldo: ${acc.currentBalance.toFixed(2)}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
             ) : (
               <Input

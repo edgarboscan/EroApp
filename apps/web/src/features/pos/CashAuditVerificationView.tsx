@@ -34,6 +34,7 @@ import {
 } from "@ero/shared";
 import { PdfViewerModal } from "../../components/ui/PdfViewerModal";
 import { Modal } from "../../components/ui/Modal";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface ShiftAuditItem {
   id: string;
@@ -1071,7 +1072,7 @@ export const CashAuditVerificationView: React.FC = () => {
             <label className="block text-neutral-600 dark:text-neutral-400 font-medium mb-1">
               Sucursal
             </label>
-            <select
+            <SearchableSelect
               value={branchFilter}
               onChange={(e) => setBranchFilter(e.target.value)}
               className="w-full h-9 px-3 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
@@ -1082,14 +1083,14 @@ export const CashAuditVerificationView: React.FC = () => {
                   {b.name} ({b.code})
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
             <label className="block text-neutral-600 dark:text-neutral-400 font-medium mb-1">
               Estado de Verificación
             </label>
-            <select
+            <SearchableSelect
               value={verificationStatusFilter}
               onChange={(e) => setVerificationStatusFilter(e.target.value)}
               className="w-full h-9 px-3 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
@@ -1101,14 +1102,14 @@ export const CashAuditVerificationView: React.FC = () => {
               <option value="DISCREPANCY_REVIEW">
                 En Revisión de Discrepancia
               </option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
             <label className="block text-neutral-600 dark:text-neutral-400 font-medium mb-1">
               Cuadre / Discrepancias
             </label>
-            <select
+            <SearchableSelect
               value={discrepancyFilter}
               onChange={(e) => setDiscrepancyFilter(e.target.value)}
               className="w-full h-9 px-3 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
@@ -1118,7 +1119,7 @@ export const CashAuditVerificationView: React.FC = () => {
                 Solo con Discrepancia (Faltante/Sobrante)
               </option>
               <option value="CUADRADOS">Solo Cuadrados (Diferencia = 0)</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
@@ -1527,7 +1528,7 @@ export const CashAuditVerificationView: React.FC = () => {
                           </span>
                         </div>
                       ) : (
-                        <select
+                        <SearchableSelect
                           value={auditVerdictStatus}
                           onChange={(e) =>
                             setAuditVerdictStatus(e.target.value as any)
@@ -1541,7 +1542,7 @@ export const CashAuditVerificationView: React.FC = () => {
                             En Revisión de Discrepancia
                           </option>
                           <option value="PENDING">Pendiente</option>
-                        </select>
+                        </SearchableSelect>
                       )}
                     </div>
 
@@ -1672,7 +1673,7 @@ export const CashAuditVerificationView: React.FC = () => {
                       <label className="block text-[11px] text-neutral-600 dark:text-neutral-400 mb-1 font-medium">
                         Cuenta Bancaria Destino:
                       </label>
-                      <select
+                      <SearchableSelect
                         value={draft.bankAccountId}
                         onChange={(e) => {
                           const accId = e.target.value;
@@ -1702,7 +1703,7 @@ export const CashAuditVerificationView: React.FC = () => {
                             ]
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
 
                     {/* Tipo de Depósito */}
@@ -1710,7 +1711,7 @@ export const CashAuditVerificationView: React.FC = () => {
                       <label className="block text-[11px] text-neutral-600 dark:text-neutral-400 mb-1 font-medium">
                         Tipo de Depósito:
                       </label>
-                      <select
+                      <SearchableSelect
                         value={draft.depositType}
                         onChange={(e) => {
                           const val = e.target.value as any;
@@ -1740,7 +1741,7 @@ export const CashAuditVerificationView: React.FC = () => {
                         <option value="ZELLE">Zelle (USD)</option>
                         <option value="TRANSFER">Transferencia Bancaria</option>
                         <option value="OTHER">Otro Depósito</option>
-                      </select>
+                      </SearchableSelect>
                     </div>
 
                     {/* Monto y Moneda */}

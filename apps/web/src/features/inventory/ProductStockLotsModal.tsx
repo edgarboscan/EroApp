@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { useAuthStore } from "../../stores/authStore";
 import { formatMoneyUSD, formatNumber } from "../../utils/formatters";
 import { ProductItem } from "./ProductCatalog";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export interface WarehouseStockItem {
   warehouseId: string;
@@ -679,7 +680,7 @@ export const ProductStockLotsModal: React.FC<ProductStockLotsModalProps> = ({
                     <label className="block text-xs font-semibold text-neutral-400 mb-1">
                       Almacén de Depósito *
                     </label>
-                    <select
+                    <SearchableSelect
                       value={lotForm.warehouseId}
                       onChange={(e) =>
                         setLotForm({ ...lotForm, warehouseId: e.target.value })
@@ -693,7 +694,7 @@ export const ProductStockLotsModal: React.FC<ProductStockLotsModalProps> = ({
                           {w.warehouseName} ({w.branchName})
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   <Input

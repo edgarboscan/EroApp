@@ -9,6 +9,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { PdfViewerModal } from '../../components/ui/PdfViewerModal';
 import { HierarchySearchModal, HierarchySelection } from '../../components/search';
 import { toast } from 'sonner';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface DepartmentOption {
   id: string;
@@ -292,7 +293,7 @@ export const BulkPriceUpdateWizard: React.FC = () => {
                   <span>Buscar Jerarquía</span>
                 </button>
               </div>
-              <select
+              <SearchableSelect
                 value={criteria.department}
                 onChange={(e) => setCriteria({ ...criteria, department: e.target.value })}
                 disabled={loadingDepartments}
@@ -304,12 +305,12 @@ export const BulkPriceUpdateWizard: React.FC = () => {
                     {d.code} — {d.name}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">Tipo de Producto</label>
-              <select
+              <SearchableSelect
                 value={criteria.productType}
                 onChange={(e) => setCriteria({ ...criteria, productType: e.target.value })}
                 className="w-full h-10 px-3 mt-1 text-sm bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -319,7 +320,7 @@ export const BulkPriceUpdateWizard: React.FC = () => {
                 <option value="service">Servicio</option>
                 <option value="kit">Kit / Combo</option>
                 <option value="raw_material">Materia Prima</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <Input
@@ -383,7 +384,7 @@ export const BulkPriceUpdateWizard: React.FC = () => {
 
             <div>
               <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">Regla de Redondeo Comercial</label>
-              <select
+              <SearchableSelect
                 value={action.roundingRule}
                 onChange={(e) => setAction({ ...action, roundingRule: Number(e.target.value) })}
                 className="w-full h-10 px-3 mt-1 text-sm bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -393,7 +394,7 @@ export const BulkPriceUpdateWizard: React.FC = () => {
                 <option value="0.10">Redondear a múltiplos de 0.10$</option>
                 <option value="0.50">Redondear a múltiplos de 0.50$</option>
                 <option value="1.00">Redondear al entero superior (1.00$)</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

@@ -24,6 +24,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { formatMoneyVES, formatMoneyUSD } from '@ero/shared';
 import { useSearchParams } from 'react-router-dom';
 import { downloadAccountingFile } from './accountingExportHelper';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface LedgerMovement {
   id: string;
@@ -244,7 +245,7 @@ export const GeneralLedgerView: React.FC = () => {
             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
               Filtrar por Cuenta Específica
             </label>
-            <select
+            <SearchableSelect
               value={selectedAccountId}
               onChange={(e) => setSelectedAccountId(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#242526] text-[#333333] dark:text-[#E0E0E0] rounded-lg text-sm"
@@ -255,7 +256,7 @@ export const GeneralLedgerView: React.FC = () => {
                   {acc.code} - {acc.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>

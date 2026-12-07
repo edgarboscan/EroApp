@@ -41,6 +41,7 @@ import {
 import { Modal } from "../../components/ui/Modal";
 import { showConfirmQuestion } from "../../lib/sweetalert";
 import { PdfViewerModal } from "../../components/ui/PdfViewerModal";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export interface BankAccount {
   id: string;
@@ -732,7 +733,7 @@ export const TreasuryView: React.FC = () => {
           </span>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-72">
-          <select
+          <SearchableSelect
             value={selectedBranchId}
             onChange={(e) => setSelectedBranchId(e.target.value)}
             className="w-full text-xs bg-white dark:bg-[#1E1F21] border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-[#333333] dark:text-[#E0E0E0] focus:outline-none focus:ring-2 focus:ring-[#007BFF] dark:focus:ring-[#3D91FF]"
@@ -743,7 +744,7 @@ export const TreasuryView: React.FC = () => {
                 {b.name}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
       </div>
 
@@ -1040,7 +1041,7 @@ export const TreasuryView: React.FC = () => {
                 />
               </div>
 
-              <select
+              <SearchableSelect
                 value={selectedAccountId}
                 onChange={(e) => setSelectedAccountId(e.target.value)}
                 className="text-xs h-8 px-2.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1051,9 +1052,9 @@ export const TreasuryView: React.FC = () => {
                     {a.bankName} ({a.currency})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
 
-              <select
+              <SearchableSelect
                 value={filterReconciled}
                 onChange={(e) => setFilterReconciled(e.target.value as any)}
                 className="text-xs h-8 px-2.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1061,7 +1062,7 @@ export const TreasuryView: React.FC = () => {
                 <option value="ALL">Todos los Estados</option>
                 <option value="PENDING">Solo Pendientes</option>
                 <option value="RECONCILED">Solo Conciliados</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
@@ -1419,7 +1420,7 @@ export const TreasuryView: React.FC = () => {
             <label className="block text-xs font-medium text-neutral-400 mb-1">
               Institución Bancaria
             </label>
-            <select
+            <SearchableSelect
               value={accountForm.bankId}
               onChange={(e) =>
                 setAccountForm({ ...accountForm, bankId: e.target.value })
@@ -1433,14 +1434,14 @@ export const TreasuryView: React.FC = () => {
                   {b.code} - {b.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
             <label className="block text-xs font-medium text-neutral-400 mb-1">
               Sucursal Asignada
             </label>
-            <select
+            <SearchableSelect
               value={accountForm.branchId}
               onChange={(e) =>
                 setAccountForm({ ...accountForm, branchId: e.target.value })
@@ -1455,7 +1456,7 @@ export const TreasuryView: React.FC = () => {
                   {b.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <Input
@@ -1475,7 +1476,7 @@ export const TreasuryView: React.FC = () => {
               <label className="block text-xs font-medium text-neutral-400 mb-1">
                 Tipo de Cuenta
               </label>
-              <select
+              <SearchableSelect
                 value={accountForm.accountType}
                 onChange={(e) =>
                   setAccountForm({
@@ -1488,14 +1489,14 @@ export const TreasuryView: React.FC = () => {
                 <option value="CURRENT">Corriente</option>
                 <option value="SAVINGS">Ahorros</option>
                 <option value="CUSTODY_USD">Custodia Divisas</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="block text-xs font-medium text-neutral-400 mb-1">
                 Moneda
               </label>
-              <select
+              <SearchableSelect
                 value={accountForm.currency}
                 onChange={(e) =>
                   setAccountForm({
@@ -1507,7 +1508,7 @@ export const TreasuryView: React.FC = () => {
               >
                 <option value="VES">Bolívares (VES)</option>
                 <option value="USD">Dólares (USD)</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -1575,7 +1576,7 @@ export const TreasuryView: React.FC = () => {
             <label className="block text-xs font-medium text-neutral-400 mb-1">
               Cuenta Bancaria
             </label>
-            <select
+            <SearchableSelect
               value={movementForm.accountId}
               onChange={(e) =>
                 setMovementForm({ ...movementForm, accountId: e.target.value })
@@ -1589,7 +1590,7 @@ export const TreasuryView: React.FC = () => {
                   {formatCurrency(a.currentBalance, a.currency)})
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -1597,7 +1598,7 @@ export const TreasuryView: React.FC = () => {
               <label className="block text-xs font-medium text-neutral-400 mb-1">
                 Tipo de Operación
               </label>
-              <select
+              <SearchableSelect
                 value={movementForm.movementType}
                 onChange={(e) =>
                   setMovementForm({
@@ -1611,7 +1612,7 @@ export const TreasuryView: React.FC = () => {
                 <option value="WITHDRAWAL">Retiro / Egreso (-)</option>
                 <option value="FEE">Comisión Bancaria (-)</option>
                 <option value="TAX_DEBIT">Débito Fiscal IGTF (-)</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <Input
@@ -1712,7 +1713,7 @@ export const TreasuryView: React.FC = () => {
             <label className="block text-xs font-medium text-neutral-400 mb-1">
               Cuenta de Origen (Débito)
             </label>
-            <select
+            <SearchableSelect
               value={transferForm.originAccountId}
               onChange={(e) =>
                 setTransferForm({
@@ -1729,14 +1730,14 @@ export const TreasuryView: React.FC = () => {
                   {formatCurrency(a.realBalance, a.currency)}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
             <label className="block text-xs font-medium text-neutral-400 mb-1">
               Cuenta de Destino (Crédito)
             </label>
-            <select
+            <SearchableSelect
               value={transferForm.destinationAccountId}
               onChange={(e) =>
                 setTransferForm({
@@ -1752,7 +1753,7 @@ export const TreasuryView: React.FC = () => {
                   {a.bankName} ({a.currency})
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -1957,7 +1958,7 @@ export const TreasuryView: React.FC = () => {
             <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
               Cuenta Bancaria Emisora (Empresa / Tesorería)
             </label>
-            <select
+            <SearchableSelect
               value={payForm.bankAccountId}
               onChange={(e) => setPayForm({ ...payForm, bankAccountId: e.target.value })}
               className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500 font-mono"
@@ -1969,7 +1970,7 @@ export const TreasuryView: React.FC = () => {
                   {acc.bankName} - {acc.accountNumber.slice(-4)} ({acc.currency}) | Saldo: {formatCurrency(acc.currentBalance, acc.currency)}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Moneda y Tasa */}
@@ -2042,7 +2043,7 @@ export const TreasuryView: React.FC = () => {
               <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 Método de Pago
               </label>
-              <select
+              <SearchableSelect
                 value={payForm.paymentMethod}
                 onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}
                 className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500 font-mono"
@@ -2053,7 +2054,7 @@ export const TreasuryView: React.FC = () => {
                 <option value="CASH_USD">Efectivo Divisas ($ USD)</option>
                 <option value="CASH_VES">Efectivo Bolívares (VES)</option>
                 <option value="ZELLE">Zelle / Transferencia Internacional</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <Input

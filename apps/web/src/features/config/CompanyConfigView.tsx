@@ -54,6 +54,7 @@ import {
 } from "@ero/shared";
 import { showConfirmQuestion } from "../../lib/sweetalert";
 import { PaymentMethodsConfigView } from "./PaymentMethodsConfigView";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export interface CashRegisterConfigItem {
   id: string;
@@ -1497,7 +1498,7 @@ export const CompanyConfigView: React.FC = () => {
                 <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Moneda Base de Registro
                 </label>
-                <select
+                <SearchableSelect
                   value={company.currencyBase}
                   onChange={(e) =>
                     setCompany({
@@ -1509,14 +1510,14 @@ export const CompanyConfigView: React.FC = () => {
                 >
                   <option value="USD">USD - Dólares Americanos</option>
                   <option value="VES">VES - Bolívares Digitales</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Moneda Secundaria de Referencia
                 </label>
-                <select
+                <SearchableSelect
                   value={company.currencySecondary}
                   onChange={(e) =>
                     setCompany({
@@ -1528,14 +1529,14 @@ export const CompanyConfigView: React.FC = () => {
                 >
                   <option value="VES">VES - Bolívares Digitales</option>
                   <option value="USD">USD - Dólares Americanos</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Moneda Predeterminada para Reportes
                 </label>
-                <select
+                <SearchableSelect
                   value={company.reportCurrency || "BOTH"}
                   onChange={(e) =>
                     setCompany({
@@ -1548,7 +1549,7 @@ export const CompanyConfigView: React.FC = () => {
                   <option value="BOTH">Bimonetario (VES y USD simultáneos)</option>
                   <option value="VES">Bolívares (VES - Moneda Fiscal)</option>
                   <option value="USD">Dólares Americanos (USD)</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -1768,7 +1769,7 @@ export const CompanyConfigView: React.FC = () => {
                   <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                     Porcentaje de Retención de IVA a Proveedores
                   </label>
-                  <select
+                  <SearchableSelect
                     disabled={!company.isSpecialTaxpayer}
                     value={
                       company.isSpecialTaxpayer ? company.ivaRetentionRate : 0
@@ -1795,7 +1796,7 @@ export const CompanyConfigView: React.FC = () => {
                         0% (No aplica retención - Contribuyente Ordinario)
                       </option>
                     )}
-                  </select>
+                  </SearchableSelect>
                   <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
                     {company.isSpecialTaxpayer
                       ? "Porcentaje predeterminado en emisión de comprobantes de IVA a compras."
@@ -2809,7 +2810,7 @@ export const CompanyConfigView: React.FC = () => {
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
                   Define si el costo de un producto compuesto (ej. Pizza, Plato o Combo) se calcula sumando el costo o el precio de venta de los ingredientes de su receta, aplicando luego el margen de utilidad del Departamento / Grupo / Subgrupo.
                 </p>
-                <select
+                <SearchableSelect
                   value={rules.compositeCostSource || "COST_PRICE"}
                   onChange={(e) =>
                     setRules({
@@ -2821,7 +2822,7 @@ export const CompanyConfigView: React.FC = () => {
                 >
                   <option value="COST_PRICE">Suma del Costo de los Ingredientes</option>
                   <option value="SALE_PRICE">Suma del Precio de Venta de los Ingredientes</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               {/* Modo de Facturación POS */}
@@ -2834,7 +2835,7 @@ export const CompanyConfigView: React.FC = () => {
                   venta
                 </p>
 
-                <select
+                <SearchableSelect
                   value={rules.posInvoiceMode}
                   onChange={(e) =>
                     setRules({
@@ -2853,7 +2854,7 @@ export const CompanyConfigView: React.FC = () => {
                   <option value="electronic">
                     Facturación Electrónica en Línea
                   </option>
-                </select>
+                </SearchableSelect>
               </div>
 
               {/* Modo de Facturación Administrativa (Ventas / Cotizaciones Fuera de POS) */}
@@ -2866,7 +2867,7 @@ export const CompanyConfigView: React.FC = () => {
                   facturas fuera del punto de venta
                 </p>
 
-                <select
+                <SearchableSelect
                   value={rules.salesInvoiceMode || "free_form"}
                   onChange={(e) =>
                     setRules({
@@ -2887,7 +2888,7 @@ export const CompanyConfigView: React.FC = () => {
                     Factura / Documento No Fiscal (Control Interno - No pide N°
                     Control)
                   </option>
-                </select>
+                </SearchableSelect>
               </div>
 
               {/* Auditoría y Retención */}
@@ -3152,7 +3153,7 @@ export const CompanyConfigView: React.FC = () => {
                   <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                     Seguridad de Conexión
                   </label>
-                  <select
+                  <SearchableSelect
                     value={smtpForm.smtpSecure}
                     onChange={(e) => setSmtpForm({ ...smtpForm, smtpSecure: e.target.value as any })}
                     className="w-full h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 text-xs text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -3160,7 +3161,7 @@ export const CompanyConfigView: React.FC = () => {
                     <option value="tls">STARTTLS / TLS (Estándar puerto 587)</option>
                     <option value="ssl">SSL Directo (Estándar puerto 465)</option>
                     <option value="none">Sin Cifrado (Redes locales puerto 25)</option>
-                  </select>
+                  </SearchableSelect>
                   <span className="text-[10px] text-neutral-400 mt-0.5 block">
                     Protocolo de negociación TLS/SSL
                   </span>
@@ -3415,7 +3416,7 @@ export const CompanyConfigView: React.FC = () => {
             <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
               Sucursal Asignada *
             </label>
-            <select
+            <SearchableSelect
               value={warehouseForm.branchId}
               onChange={(e) =>
                 setWarehouseForm({ ...warehouseForm, branchId: e.target.value })
@@ -3428,7 +3429,7 @@ export const CompanyConfigView: React.FC = () => {
                   {b.code} - {b.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -3749,7 +3750,7 @@ export const CompanyConfigView: React.FC = () => {
                 <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Sucursal Asignada *
                 </label>
-                <select
+                <SearchableSelect
                   value={registerForm.branchId}
                   onChange={(e) => {
                     const newBranchId = e.target.value;
@@ -3774,14 +3775,14 @@ export const CompanyConfigView: React.FC = () => {
                       {b.code} - {b.name}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Almacén de Inventario *
                 </label>
-                <select
+                <SearchableSelect
                   value={registerForm.warehouseId}
                   onChange={(e) =>
                     setRegisterForm({
@@ -3804,7 +3805,7 @@ export const CompanyConfigView: React.FC = () => {
                         {w.isDefault ? "(Predeterminado)" : ""}
                       </option>
                     ))}
-                </select>
+                </SearchableSelect>
                 <p className="text-[10px] text-neutral-400 dark:text-neutral-500 mt-0.5">
                   Almacén del cual se consultará la existencia y se rebajará el
                   stock al vender.
@@ -3944,7 +3945,7 @@ export const CompanyConfigView: React.FC = () => {
                       <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                         Tipo de Impresora de Ticket *
                       </label>
-                      <select
+                      <SearchableSelect
                         value={registerForm.ticketPrinterType}
                         onChange={(e) =>
                           setRegisterForm({
@@ -3959,7 +3960,7 @@ export const CompanyConfigView: React.FC = () => {
                         <option value="generic_esc_pos">Impresora Genérica ESC/POS</option>
                         <option value="windows_spooler">Controlador Windows / Sistema</option>
                         <option value="pdf_virtual">Documento Virtual / PDF</option>
-                      </select>
+                      </SearchableSelect>
                       <p className="text-[10px] text-neutral-400 dark:text-neutral-500 mt-1">
                         Formato y corte de papel para tickets y comprobantes.
                       </p>
@@ -4064,7 +4065,7 @@ export const CompanyConfigView: React.FC = () => {
                   <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                     Cuenta Predeterminada VES (Bolívares)
                   </label>
-                  <select
+                  <SearchableSelect
                     value={registerForm.defaultBankAccountIdVES}
                     onChange={(e) =>
                       setRegisterForm({
@@ -4085,14 +4086,14 @@ export const CompanyConfigView: React.FC = () => {
                           {formatMoneyVES(a.currentBalance)})
                         </option>
                       ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                     Cuenta Predeterminada USD
                   </label>
-                  <select
+                  <SearchableSelect
                     value={registerForm.defaultBankAccountIdUSD}
                     onChange={(e) =>
                       setRegisterForm({
@@ -4113,7 +4114,7 @@ export const CompanyConfigView: React.FC = () => {
                           {formatMoneyUSD(a.currentBalance)})
                         </option>
                       ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
             </div>
@@ -4415,7 +4416,7 @@ export const CompanyConfigView: React.FC = () => {
                     <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                       Retención IVA Proveedores
                     </label>
-                    <select
+                    <SearchableSelect
                       value={initCompanyForm.ivaRetentionRate}
                       onChange={(e) =>
                         setInitCompanyForm({
@@ -4427,7 +4428,7 @@ export const CompanyConfigView: React.FC = () => {
                     >
                       <option value={75}>75% (General)</option>
                       <option value={100}>100% (Especial)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                 )}
 
@@ -4435,7 +4436,7 @@ export const CompanyConfigView: React.FC = () => {
                   <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                     Moneda Base
                   </label>
-                  <select
+                  <SearchableSelect
                     value={initCompanyForm.currencyBase}
                     onChange={(e) =>
                       setInitCompanyForm({
@@ -4447,14 +4448,14 @@ export const CompanyConfigView: React.FC = () => {
                   >
                     <option value="USD">USD ($ - Dólar)</option>
                     <option value="VES">VES (Bs - Bolívares)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                     Moneda Secundaria
                   </label>
-                  <select
+                  <SearchableSelect
                     value={initCompanyForm.currencySecondary}
                     onChange={(e) =>
                       setInitCompanyForm({
@@ -4466,7 +4467,7 @@ export const CompanyConfigView: React.FC = () => {
                   >
                     <option value="VES">VES (Bs - Bolívares)</option>
                     <option value="USD">USD ($ - Dólar)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
             </div>

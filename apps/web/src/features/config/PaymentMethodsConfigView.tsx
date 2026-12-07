@@ -27,6 +27,7 @@ import {
 import { toast } from "sonner";
 import { useAuthStore, isSuperAdminRole } from "../../stores/authStore";
 import { PaymentMethod, PaymentMethodInput } from "@ero/shared";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface PaymentMethodsConfigViewProps {
   embedded?: boolean;
@@ -513,7 +514,7 @@ export const PaymentMethodsConfigView: React.FC<
 
           {/* Filtro Moneda */}
           <div>
-            <select
+            <SearchableSelect
               value={currencyFilter}
               onChange={(e) => setCurrencyFilter(e.target.value as any)}
               className="w-full h-8 px-2 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -521,12 +522,12 @@ export const PaymentMethodsConfigView: React.FC<
               <option value="ALL">Todas las Monedas</option>
               <option value="VES">Bolívares (VES)</option>
               <option value="USD">Dólares (USD)</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Filtro Estado */}
           <div>
-            <select
+            <SearchableSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
               className="w-full h-8 px-2 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -534,7 +535,7 @@ export const PaymentMethodsConfigView: React.FC<
               <option value="ALL">Todos los Estados</option>
               <option value="ACTIVE">Solo Activos</option>
               <option value="INACTIVE">Solo Inactivos</option>
-            </select>
+            </SearchableSelect>
           </div>
         </div>
 
@@ -852,7 +853,7 @@ export const PaymentMethodsConfigView: React.FC<
               <label className="block font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
                 Moneda Base
               </label>
-              <select
+              <SearchableSelect
                 value={formCurrency}
                 onChange={(e) => {
                   const curr = e.target.value as "USD" | "VES";
@@ -864,14 +865,14 @@ export const PaymentMethodsConfigView: React.FC<
               >
                 <option value="VES">Bolívares (VES)</option>
                 <option value="USD">Dólares / Divisas (USD)</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="block font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
                 Categoría Operativa
               </label>
-              <select
+              <SearchableSelect
                 value={formType}
                 onChange={(e) => setFormType(e.target.value as any)}
                 className="w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -887,7 +888,7 @@ export const PaymentMethodsConfigView: React.FC<
                   Crédito / Financiamiento (Cashea, Cuotas)
                 </option>
                 <option value="OTHER">Otro Medio Especial</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

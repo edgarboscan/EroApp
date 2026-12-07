@@ -29,6 +29,7 @@ import { FiscalReportModal, FiscalReportData } from './FiscalReportModal';
 import { formatNumber, formatCurrency, formatMoneyUSD, formatMoneyVES, parseFormattedNumber } from '@ero/shared';
 import { PdfViewerModal } from '../../components/ui/PdfViewerModal';
 import { Modal } from '../../components/ui/Modal';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface CashRegister {
   id: string;
@@ -1037,7 +1038,7 @@ export const CashRegisterView: React.FC = () => {
         <div className="space-y-3 text-xs">
           <div>
             <label className="block font-semibold text-neutral-700 dark:text-neutral-300 mb-1">Caja Registradora</label>
-            <select
+            <SearchableSelect
               value={openRegisterId}
               onChange={(e) => setOpenRegisterId(e.target.value)}
               className="w-full h-9 px-3 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
@@ -1051,7 +1052,7 @@ export const CashRegisterView: React.FC = () => {
                   </option>
                 );
               })}
-            </select>
+            </SearchableSelect>
             {openRegisterId && (
               <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
                 Almacén de descarga de stock: <strong>{registers.find((r) => r.id === openRegisterId)?.warehouseName || 'Almacén Principal'}</strong>
@@ -1308,25 +1309,25 @@ export const CashRegisterView: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-neutral-700 dark:text-neutral-300 mb-1">Tipo de Movimiento</label>
-                <select
+                <SearchableSelect
                   value={movementType}
                   onChange={(e) => setMovementType(e.target.value as any)}
                   className="w-full h-9 px-3 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
                 >
                   <option value="OUTFLOW">Salida de Efectivo</option>
                   <option value="INFLOW">Entrada de Efectivo</option>
-                </select>
+                </SearchableSelect>
               </div>
               <div>
                 <label className="block font-semibold text-neutral-700 dark:text-neutral-300 mb-1">Moneda</label>
-                <select
+                <SearchableSelect
                   value={movementCurrency}
                   onChange={(e) => setMovementCurrency(e.target.value as any)}
                   className="w-full h-9 px-3 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
                 >
                   <option value="USD">Dólares ($)</option>
                   <option value="VES">Bolívares (Bs)</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 

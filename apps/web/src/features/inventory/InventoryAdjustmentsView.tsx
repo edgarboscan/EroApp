@@ -25,6 +25,7 @@ import { formatMoneyUSD } from '../../utils/formatters';
 import { showConfirmQuestion } from '../../lib/sweetalert';
 import { Modal } from '../../components/ui/Modal';
 import { PdfViewerModal } from '../../components/ui/PdfViewerModal';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface AdjustmentRecord {
   id: string;
@@ -521,7 +522,7 @@ export const InventoryAdjustmentsView: React.FC = () => {
               <label className="block font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
                 Tipo de Ajuste
               </label>
-              <select
+              <SearchableSelect
                 value={adjustmentType}
                 onChange={(e) => setAdjustmentType(e.target.value)}
                 className="w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
@@ -534,7 +535,7 @@ export const InventoryAdjustmentsView: React.FC = () => {
                 <option value="FOUND_SURPLUS">Sobrante Encontrado</option>
                 <option value="THEFT_LOSS">Faltante / Pérdida</option>
                 <option value="INTERNAL_CONSUMPTION">Consumo Interno</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
@@ -599,7 +600,7 @@ export const InventoryAdjustmentsView: React.FC = () => {
                 <label className="text-[11px] text-neutral-500 dark:text-neutral-400 block mb-1">
                   Producto en Lista Rápida
                 </label>
-                <select
+                <SearchableSelect
                   value={newProductId}
                   onChange={(e) => {
                     setNewProductId(e.target.value);
@@ -616,21 +617,21 @@ export const InventoryAdjustmentsView: React.FC = () => {
                       {p.sku} - {p.name}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="sm:col-span-3">
                 <label className="text-[11px] text-neutral-500 dark:text-neutral-400 block mb-1">
                   Tipo Movimiento
                 </label>
-                <select
+                <SearchableSelect
                   value={newMovementType}
                   onChange={(e) => setNewMovementType(e.target.value as any)}
                   className="w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
                 >
                   <option value="ADJUST_OUT">Salida / Descontar (-)</option>
                   <option value="ADJUST_IN">Entrada / Sumar (+)</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="sm:col-span-2">

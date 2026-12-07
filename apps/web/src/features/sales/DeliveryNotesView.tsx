@@ -40,6 +40,7 @@ import { showConfirmQuestion } from "../../lib/sweetalert";
 import { formatMoneyUSD, formatMoneyVES } from "@ero/shared";
 import { PdfViewerModal } from "../../components/ui/PdfViewerModal";
 import { useExchangeRateStore } from "../../stores/exchangeRateStore";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface DeliveryNoteRecord {
   id: string;
@@ -1228,7 +1229,7 @@ export const DeliveryNotesView: React.FC = () => {
               Cliente:
             </label>
             <div className="flex items-center gap-1.5  px-2.5 py-1.5  p-4 rounded-lg">
-              <select
+              <SearchableSelect
                 value={selectedCustomerId}
                 onChange={(e) => setSelectedCustomerId(e.target.value)}
                 className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1247,7 +1248,7 @@ export const DeliveryNotesView: React.FC = () => {
                       ` - ${c.deliveryNotesCount} notas / ${c.quotationsCount} cotiz.`}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -1257,7 +1258,7 @@ export const DeliveryNotesView: React.FC = () => {
               Origen del Despacho:
             </label>
             <div className="flex items-center gap-1.5  px-2.5 py-1.5  p-4 rounded-lg">
-              <select
+              <SearchableSelect
                 value={originFilter}
                 onChange={(e) =>
                   setOriginFilter(
@@ -1269,7 +1270,7 @@ export const DeliveryNotesView: React.FC = () => {
                 <option value="ALL">Todos los orígenes</option>
                 <option value="FROM_QUOTATION">Desde Cotización</option>
                 <option value="DIRECT">Despacho Directo</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -1392,7 +1393,7 @@ export const DeliveryNotesView: React.FC = () => {
                 Cliente Destinatario *
               </label>
               <div className="flex items-center gap-1.5">
-                <select
+                <SearchableSelect
                   value={customerId}
                   onChange={(e) => {
                     const targetCustomer = availableCustomers.find(
@@ -1417,7 +1418,7 @@ export const DeliveryNotesView: React.FC = () => {
                       </option>
                     ))
                   )}
-                </select>
+                </SearchableSelect>
                 <Button
                   type="button"
                   variant="outline"
@@ -1435,7 +1436,7 @@ export const DeliveryNotesView: React.FC = () => {
               <label className="block text-xs font-medium text-neutral-700 mb-1">
                 Depósito de Despacho *
               </label>
-              <select
+              <SearchableSelect
                 value={selectedWarehouseId}
                 onChange={(e) => setSelectedWarehouseId(e.target.value)}
                 className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1446,7 +1447,7 @@ export const DeliveryNotesView: React.FC = () => {
                     {w.name}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
@@ -1535,7 +1536,7 @@ export const DeliveryNotesView: React.FC = () => {
                     <tr key={idx} className="hover:bg-neutral-50/50">
                       <td className="py-2 px-3">
                         <div className="flex items-center gap-1.5">
-                          <select
+                          <SearchableSelect
                             value={item.productId}
                             onChange={(e) =>
                               handleItemChange(idx, "productId", e.target.value)
@@ -1551,7 +1552,7 @@ export const DeliveryNotesView: React.FC = () => {
                                 </option>
                               ))
                             )}
-                          </select>
+                          </SearchableSelect>
                           <Button
                             type="button"
                             variant="outline"

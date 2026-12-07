@@ -288,7 +288,7 @@ export const USER_GUIDES: GuideItem[] = [
     steps: [
       {
         title: '1. Organización por Departamentos, Grupos y Subgrupos',
-        description: 'Clasifique sus artículos en 3 niveles para habilitar filtros en reportes, márgenes por categoría y restricción de departamentos en cajas POS.',
+        description: 'Clasifique sus artículos en 3 niveles para habilitar filtros en reportes, márgenes de utilidad automáticos (al ingresar el costo en un producto se calcula su precio de venta según la utilidad heredada) y restricción de departamentos en cajas POS.',
       },
       {
         title: '2. Consulta de Kardex Valorado',
@@ -297,6 +297,53 @@ export const USER_GUIDES: GuideItem[] = [
       {
         title: '3. Traslados entre Almacenes y Ajustes de Inventario',
         description: 'Use "Traslados" para mover mercancía entre sucursales (genera estado IN_TRANSIT hasta ser recibido). Use "Ajustes de Inventario" para entradas, salidas o mermas justificadas con impacto contable automático.',
+      },
+    ],
+  },
+  {
+    id: 'inventory-transfer-requests',
+    category: 'Inventario & Almacenes',
+    title: 'Solicitudes de Transferencia entre Sucursales y Traslados entre Depósitos',
+    purpose: 'Planificar y solicitar reposición de mercancía entre depósitos de una misma sucursal o entre distintas sucursales sin comprometer ni descontar el inventario por adelantado.',
+    summary: 'Creación de solicitudes pendientes, exportación/importación en formato JSON e importación directa hacia un Traslado o Transferencia para su despacho.',
+    steps: [
+      {
+        title: '1. Crear una Nueva Solicitud (Sin Descuento de Stock)',
+        description: 'En "Inventario & Almacenes > Traslados y Transferencias", presione "Nueva Solicitud", seleccione origen, destino, prioridad y los productos solicitados. La solicitud queda en estado PENDING sin afectar existencias.',
+      },
+      {
+        title: '2. Importar Solicitud en Traslado o Transferencia',
+        description: 'Desde la pestaña "Solicitudes" presione "Importar a Traslado" (o elija la solicitud/archivo .json dentro del modal "Nueva Transferencia"). Al confirmar el despacho se descuenta el inventario en origen y la solicitud pasa a estado CONVERTED.',
+      },
+      {
+        title: '3. Intercambio por Archivo (.json) y Anulación',
+        description: 'Puede exportar cualquier solicitud a formato .json para enviarla a otra sede o anular solicitudes pendientes que ya no se requieran.',
+      },
+    ],
+  },
+  {
+    id: 'inventory-composite-addons',
+    category: 'Inventario & Almacenes',
+    title: 'Productos Compuestos (Recetas), Adicionales y Conversión de Unidades',
+    purpose: 'Vender platos, combos o productos armados descontando automáticamente sus ingredientes según su unidad de medida, y ofrecer adicionales compartidos (con o sin costo) reflejados en comandas, facturas y reportes.',
+    summary: 'Recetas en pestaña 5, regla de costo/precio en Reglas de Negocio, catálogo compartido de adicionales en pestaña 6, selección en POS/Restaurante y Reporte de Adicionales.',
+    steps: [
+      {
+        title: '1. Crear Producto Compuesto y Receta (Pestaña 5)',
+        description: 'En "Catálogo de Productos", elija tipo "Producto Compuesto / Receta (Kit)" y agregue sus ingredientes en la pestaña "5. Receta / Compuesto" usando el buscador de ingredientes y su unidad (ej. GR, KG, ML, LT). El sistema convierte automáticamente la cantidad a la unidad base del ingrediente en almacén.',
+        tip: 'Aunque el producto compuesto tenga desactivado "Controlar Existencias en Inventario", al facturarlo se descontarán todos los ingredientes de su receta y adicionales que sí manejen inventario.',
+      },
+      {
+        title: '2. Regla de Costo y Cálculo Automático de Precio',
+        description: 'En "Configuración > Reglas de Negocio", defina si el costo del producto compuesto se calcula sumando el Costo o el Precio de Venta de sus ingredientes. El Catálogo aplicará automáticamente la utilidad del Departamento, Grupo o Subgrupo para calcular el Precio Base.',
+      },
+      {
+        title: '3. Catálogo Global y Asignación de Adicionales (Pestaña 6)',
+        description: 'Cree cada adicional una sola vez desde el botón "Adicionales" (indicando precio USD o $0 sin costo, y si descuenta algún ingrediente de inventario). Luego compártalos marcándolos en la pestaña "6. Adicionales" de cada producto, pudiendo definir un precio distinto por producto si lo requiere.',
+      },
+      {
+        title: '4. Venta en POS / Restaurante, Comanda, Kardex y Reporte',
+        description: 'Al seleccionar un producto con adicionales en POS o Restaurante se abre el selector de adicionales. Estos se muestran con su costo en la Comanda, KDS y Ticket/Factura. En Kardex cada descuento especifica exactamente por receta o adicional de qué producto vendido se descargó, y en "Reportes > Reporte de Adicionales" (/reports/addons) puede auditar unidades vendidas, ingresos y consumo de inventario.',
       },
     ],
   },
@@ -410,6 +457,23 @@ export const USER_GUIDES: GuideItem[] = [
     ],
   },
   {
+    id: 'config-business-rules',
+    category: 'Configuración & Auditoría',
+    title: 'Empresa & Reglas de Negocio (POS, Stock, Crédito y Productos Compuestos)',
+    purpose: 'Centralizar las políticas operativas de la empresa: ventas a crédito, stock en negativo, modos de facturación y cómo se costean los productos compuestos.',
+    summary: 'Configuración de límites de crédito, descuentos, existencias en negativo y cálculo de costo en recetas (Costo vs. Precio de Venta).',
+    steps: [
+      {
+        title: '1. Control de Stock en Negativo y Autorizaciones',
+        description: 'En "Configuración > Empresa & Reglas > Reglas de Negocio", defina si el POS puede facturar sin existencia física disponible y si requiere aprobación de supervisor.',
+      },
+      {
+        title: '2. Cálculo de Costo en Productos Compuestos (Recetas)',
+        description: 'Configure la opción "Cálculo de Costo en Productos Compuestos (Recetas)" eligiendo entre "Suma del Costo de los Ingredientes" (COST_PRICE) o "Suma del Precio de Venta de los Ingredientes" (SALE_PRICE). Al guardar una receta en el Catálogo, el sistema suma los ingredientes convertidos a su unidad base y aplica automáticamente el margen de utilidad del Departamento, Grupo o Subgrupo para calcular el Precio Base.',
+      },
+    ],
+  },
+  {
     id: 'acc-chart-of-accounts',
     category: 'Contabilidad VEN-NIF',
     title: '1. Plan de Cuentas (VEN-NIF) y Clasificación Monetaria',
@@ -469,6 +533,27 @@ export const USER_GUIDES: GuideItem[] = [
       {
         title: '3. Revaluación Cambiaria BCV y Ajuste por Inflación (REI B-10)',
         description: 'Al cierre de mes, ejecute la regularización por fluctuación cambiaria de cuentas en USD a la tasa oficial BCV, registre el INPC oficial del BCV y calcule el asiento de REI del período.',
+      },
+    ],
+  },
+  {
+    id: 'acc-payroll-expenses',
+    category: 'Contabilidad VEN-NIF',
+    title: '4. Registro y Contabilización de Gastos de Nómina',
+    purpose: 'Registrar sueldos, salarios, bonificaciones y aportes patronales en el Plan de Cuentas VEN-NIF con trazabilidad hacia el Libro Mayor y Estado de Resultados.',
+    summary: 'Uso de las cuentas 6.1.01, 6.1.02 y 2.1.03.01, creación de subcuentas personalizadas y registro de asientos de causación o pago directo.',
+    steps: [
+      {
+        title: '1. Cuentas Contables Predeterminadas de Nómina',
+        description: 'En "Contabilidad > Plan de Cuentas", el sistema incluye listas para imputar: 6.1.01 (Sueldos, Salarios y Remuneraciones), 6.1.02 (Aportes Patronales Legales IVSS, FAOV, INCES), 6.2.01 (Comisiones de Ventas) y 2.1.03.01 (Sueldos y Salarios por Pagar).',
+      },
+      {
+        title: '2. Creación de Subcuentas Específicas (Opcional)',
+        description: 'Si requiere mayor detalle (ej. 6.1.01.01 Nómina Administrativa o 6.1.01.02 Bono de Alimentación), cree una subcuenta con cuenta padre 6.1 o 6.1.01, Tipo EXPENSE, Clasificación OPERATING, Naturaleza DEBIT y marque "Permite Asientos".',
+      },
+      {
+        title: '3. Asiento de Causación o Pago Directo en Libro Diario',
+        description: 'En "Contabilidad > Libro Diario / Asientos", cree un comprobante en período abierto: debite 6.1.01 (y 6.1.02 si aplica) y acredite 2.1.03.01 (si queda por pagar) o la cuenta contable de Banco/Caja 1.1.01.* (si se paga de inmediato). Al aprobar a POSTED, impactará automáticamente el Mayor y Estado de Resultados.',
       },
     ],
   },
@@ -694,6 +779,13 @@ export const BUSINESS_RULES_EXPLANATION: BusinessRuleExplanation[] = [
     description: 'Permite registrar mensualmente el INPC del BCV para calcular la reexpresión de partidas no monetarias (REI), así como revaluar saldos en moneda extranjera al tipo de cambio oficial de cierre.',
     configurationGuide: 'Contabilidad > Cierres & Ajuste Inflación.',
     auditImpact: 'Permite emitir Estados Financieros en valores históricos o reexpresados con respaldo documental.',
+  },
+  {
+    name: 'Cálculo de Costo en Productos Compuestos (Recetas)',
+    legalContext: 'Política Interna de Costeo, Recetas y Márgenes por Jerarquía',
+    description: 'Define si el costo de un producto compuesto (ej. Pizza, Plato o Combo) se calcula sumando el Costo de adquisición (COST_PRICE) o el Precio de Venta (SALE_PRICE) de cada ingrediente de su receta convertido por unidad de medida, aplicando luego el porcentaje de utilidad del Departamento, Grupo o Subgrupo para calcular su Precio Base.',
+    configurationGuide: 'Configuración > Empresa & Reglas > Reglas de Negocio > Cálculo de Costo en Productos Compuestos (Recetas).',
+    auditImpact: 'Garantiza márgenes consistentes en productos armados y trazabilidad exacta del costo unitario y consumo por receta en Kardex.',
   },
 ];
 

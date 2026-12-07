@@ -6,6 +6,7 @@ import { Plus, Trash2, Edit3, Check, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthStore } from '../../stores/authStore';
 import { IngredientSearchSelect } from './IngredientSearchSelect';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export interface ProductAddonItem {
   id: string;
@@ -249,7 +250,7 @@ export const AddonsManagerModal: React.FC<AddonsManagerModalProps> = ({
               <label className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
                 Unidad
               </label>
-              <select
+              <SearchableSelect
                 disabled={!ingredientProductId}
                 value={ingredientUnitOfMeasure}
                 onChange={(e) => setIngredientUnitOfMeasure(e.target.value)}
@@ -260,7 +261,7 @@ export const AddonsManagerModal: React.FC<AddonsManagerModalProps> = ({
                     {u.code} - {u.name}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

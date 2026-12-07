@@ -48,6 +48,7 @@ import {
   ProductAddonsSelectModal,
   AssignableAddonOption,
 } from '../../components/pos/ProductAddonsSelectModal';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface RestaurantCashRegister {
   id: string;
@@ -807,7 +808,7 @@ export const RestaurantOrdersView: React.FC = () => {
           <div className="flex items-center gap-1.5 bg-slate-800 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg text-xs">
             <Store className="w-4 h-4 text-indigo-400" />
             <span className="text-slate-400 font-medium">Caja:</span>
-            <select
+            <SearchableSelect
               value={selectedCashRegisterId}
               onChange={(e) => {
                 const newId = e.target.value;
@@ -832,7 +833,7 @@ export const RestaurantOrdersView: React.FC = () => {
                   </option>
                 ))
               )}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Botón Administrar Mesas */}
@@ -1575,7 +1576,7 @@ export const RestaurantOrdersView: React.FC = () => {
                         <label className="block text-[10px] text-gray-500 mb-0.5">
                           Tipo
                         </label>
-                        <select
+                        <SearchableSelect
                           value={quickCustomerDocType}
                           onChange={(e) =>
                             setQuickCustomerDocType(e.target.value as any)
@@ -1586,7 +1587,7 @@ export const RestaurantOrdersView: React.FC = () => {
                           <option value="J">J - Jurídico</option>
                           <option value="E">E - Extranjero</option>
                           <option value="G">G - Gobierno</option>
-                        </select>
+                        </SearchableSelect>
                       </div>
                       <div className="col-span-2">
                         <label className="block text-[10px] text-gray-500 mb-0.5">
@@ -1877,7 +1878,7 @@ export const RestaurantOrdersView: React.FC = () => {
                   <label className="block text-xs font-semibold mb-1">
                     Área de Preparación
                   </label>
-                  <select
+                  <SearchableSelect
                     value={adHocStation}
                     onChange={(e) =>
                       setAdHocStation(e.target.value as PreparationStation)
@@ -1886,7 +1887,7 @@ export const RestaurantOrdersView: React.FC = () => {
                   >
                     <option value="KITCHEN">Cocina</option>
                     <option value="BAR">Barra / Bebidas</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 

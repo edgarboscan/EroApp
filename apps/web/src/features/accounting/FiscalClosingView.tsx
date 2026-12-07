@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 import { useAuthStore } from '../../stores/authStore';
 import { useExchangeRateStore } from '../../stores/exchangeRateStore';
 import { formatMoneyVES, formatMoneyUSD } from '@ero/shared';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface FiscalPeriod {
   id: string;
@@ -546,7 +547,7 @@ export const FiscalClosingView: React.FC = () => {
               <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
                 Mes Cierre
               </label>
-              <select
+              <SearchableSelect
                 value={targetMonth}
                 onChange={(e) => setTargetMonth(parseInt(e.target.value, 10))}
                 className="w-full text-xs py-2 px-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800"
@@ -556,7 +557,7 @@ export const FiscalClosingView: React.FC = () => {
                     {m} - {getMonthName(m)}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
@@ -573,7 +574,7 @@ export const FiscalClosingView: React.FC = () => {
               <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
                 Mes Base
               </label>
-              <select
+              <SearchableSelect
                 value={baseMonth}
                 onChange={(e) => setBaseMonth(parseInt(e.target.value, 10))}
                 className="w-full text-xs py-2 px-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800"
@@ -583,7 +584,7 @@ export const FiscalClosingView: React.FC = () => {
                     {m} - {getMonthName(m)}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <Button
@@ -726,7 +727,7 @@ export const FiscalClosingView: React.FC = () => {
                   <label className="block font-medium text-gray-700 dark:text-gray-300 mb-1">
                     Mes
                   </label>
-                  <select
+                  <SearchableSelect
                     value={inpcForm.month}
                     onChange={(e) => setInpcForm({ ...inpcForm, month: parseInt(e.target.value, 10) })}
                     className="w-full py-2 px-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
@@ -736,7 +737,7 @@ export const FiscalClosingView: React.FC = () => {
                         {m} - {getMonthName(m)}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 

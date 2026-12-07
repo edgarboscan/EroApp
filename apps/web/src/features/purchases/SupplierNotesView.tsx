@@ -39,6 +39,7 @@ import {
   SupplierNoteReasonType,
   SupplierInvoiceOption,
 } from '@ero/shared';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface WarehouseOption {
   id: string;
@@ -377,7 +378,7 @@ export const SupplierNotesView: React.FC = () => {
     setActiveSearchRowIdx(null);
   };
 
-  // Selección rápida de producto mediante el <select>
+  // Selección rápida de producto mediante el <SearchableSelect>
   const handleProductSelect = (idx: number, productId: string) => {
     if (!productId) {
       handleItemChange(idx, 'productId', null);
@@ -863,7 +864,7 @@ export const SupplierNotesView: React.FC = () => {
               />
             </div>
 
-            <select
+            <SearchableSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="py-1.5 px-3 text-xs border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 text-neutral-800 dark:text-neutral-200"
@@ -872,7 +873,7 @@ export const SupplierNotesView: React.FC = () => {
               <option value="ACTIVE">Activa (Con saldo)</option>
               <option value="APPLIED">Aplicada Total</option>
               <option value="ANNULLED">Anulada</option>
-            </select>
+            </SearchableSelect>
           </div>
         </div>
       </Card>
@@ -1190,7 +1191,7 @@ export const SupplierNotesView: React.FC = () => {
               <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 Proveedor *
               </label>
-              <select
+              <SearchableSelect
                 value={formSupplierId}
                 onChange={(e) => setFormSupplierId(e.target.value)}
                 required
@@ -1202,14 +1203,14 @@ export const SupplierNotesView: React.FC = () => {
                     [{s.rif}] {s.name}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 Factura de Compra Afectada (Opcional)
               </label>
-              <select
+              <SearchableSelect
                 value={selectedInvoiceId}
                 onChange={(e) => handleSelectInvoice(e.target.value)}
                 disabled={!formSupplierId}
@@ -1222,7 +1223,7 @@ export const SupplierNotesView: React.FC = () => {
                     {typeof inv.payableBalance === 'number' ? ` | Saldo CxP: $${inv.payableBalance.toFixed(2)}` : ''}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -1232,7 +1233,7 @@ export const SupplierNotesView: React.FC = () => {
               <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 Motivo de la Nota *
               </label>
-              <select
+              <SearchableSelect
                 value={formReasonType}
                 onChange={(e) => setFormReasonType(e.target.value as any)}
                 className="w-full px-3 py-2 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100"
@@ -1252,7 +1253,7 @@ export const SupplierNotesView: React.FC = () => {
                     <option value="OTHER">Otro Concepto de Débito</option>
                   </>
                 )}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
@@ -1284,7 +1285,7 @@ export const SupplierNotesView: React.FC = () => {
               <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 Almacén para Descargo de Inventario
               </label>
-              <select
+              <SearchableSelect
                 value={formWarehouseId}
                 onChange={(e) => setFormWarehouseId(e.target.value)}
                 className="w-full px-3 py-1.5 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100"
@@ -1294,7 +1295,7 @@ export const SupplierNotesView: React.FC = () => {
                     {w.name} {w.code ? `(${w.code})` : ''}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="flex flex-col justify-center">
@@ -1384,7 +1385,7 @@ export const SupplierNotesView: React.FC = () => {
                       <td className="py-2 px-3 min-w-[280px]">
                         <div className="space-y-1.5">
                           <div className="flex items-center gap-1.5">
-                            <select
+                            <SearchableSelect
                               value={it.productId || ''}
                               onChange={(e) => handleProductSelect(idx, e.target.value)}
                               className="w-full px-2 py-1.5 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1406,7 +1407,7 @@ export const SupplierNotesView: React.FC = () => {
                                   </option>
                                 ))}
                               </optgroup>
-                            </select>
+                            </SearchableSelect>
                             <Button
                               type="button"
                               variant="outline"
@@ -1566,7 +1567,7 @@ export const SupplierNotesView: React.FC = () => {
                 Este proveedor no tiene cuentas por pagar con saldo pendiente en este momento.
               </p>
             ) : (
-              <select
+              <SearchableSelect
                 value={selectedPayableId}
                 onChange={(e) => handleSelectPayable(e.target.value)}
                 required
@@ -1577,7 +1578,7 @@ export const SupplierNotesView: React.FC = () => {
                     Factura: {p.invoiceNumber} | Vence: {p.dueDate ? new Date(p.dueDate).toLocaleDateString() : '-'} | Saldo Pendiente: ${p.amountBalance.toFixed(2)}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             )}
           </div>
 

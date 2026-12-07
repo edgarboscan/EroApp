@@ -42,6 +42,7 @@ import type {
   InventoryCount,
   InventoryCountItem,
 } from '@ero/shared';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface BranchOption {
   id: string;
@@ -727,7 +728,7 @@ export const InventoryCountView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2 bg-neutral-100 dark:bg-neutral-800 p-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <Building2 className="w-4 h-4 text-neutral-500 ml-1" />
-            <select
+            <SearchableSelect
               value={selectedBranchId}
               onChange={(e) => {
                 const bId = e.target.value;
@@ -746,12 +747,12 @@ export const InventoryCountView: React.FC = () => {
                   {b.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="flex items-center gap-2 bg-neutral-100 dark:bg-neutral-800 p-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <WarehouseIcon className="w-4 h-4 text-neutral-500 ml-1" />
-            <select
+            <SearchableSelect
               value={selectedWarehouseId}
               onChange={(e) => setSelectedWarehouseId(e.target.value)}
               className="bg-transparent text-xs md:text-sm font-medium text-neutral-800 dark:text-neutral-200 focus:outline-none"
@@ -761,7 +762,7 @@ export const InventoryCountView: React.FC = () => {
                   {w.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <Button
@@ -1050,7 +1051,7 @@ export const InventoryCountView: React.FC = () => {
 
               {/* Department Dropdown */}
               <div className="w-48 flex items-center gap-1">
-                <select
+                <SearchableSelect
                   value={selectedDepartmentId}
                   onChange={(e) => setSelectedDepartmentId(e.target.value)}
                   className="w-full px-3 py-2 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs md:text-sm text-neutral-800 dark:text-neutral-200 focus:outline-none"
@@ -1061,7 +1062,7 @@ export const InventoryCountView: React.FC = () => {
                       {d.name}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
                 <button
                   type="button"
                   onClick={() => setHierarchyModalTarget('tableFilter')}
@@ -1074,7 +1075,7 @@ export const InventoryCountView: React.FC = () => {
 
               {/* Stock Filter */}
               <div className="w-44">
-                <select
+                <SearchableSelect
                   value={stockStatusFilter}
                   onChange={(e) => setStockStatusFilter(e.target.value as any)}
                   className="w-full px-3 py-2 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs md:text-sm text-neutral-800 dark:text-neutral-200 focus:outline-none"
@@ -1085,7 +1086,7 @@ export const InventoryCountView: React.FC = () => {
                   <option value="NEGATIVE_STOCK">Negativos (&lt; 0)</option>
                   <option value="DISCREPANCIES">Con Diferencias</option>
                   <option value="PENDING_COUNT">Pendientes por Contar</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -1598,7 +1599,7 @@ export const InventoryCountView: React.FC = () => {
                 <span>Buscar en Jerarquía</span>
               </button>
             </div>
-            <select
+            <SearchableSelect
               value={newSessionDepartmentId}
               onChange={(e) => setNewSessionDepartmentId(e.target.value)}
               className="w-full px-3 py-2 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-sm text-neutral-800 dark:text-neutral-200 focus:outline-none"
@@ -1609,7 +1610,7 @@ export const InventoryCountView: React.FC = () => {
                   {d.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>

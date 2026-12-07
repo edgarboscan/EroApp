@@ -22,6 +22,7 @@ import { Badge } from "../../components/ui/Badge";
 import { Modal } from "../../components/ui/Modal";
 import { toast } from "sonner";
 import { formatMoneyUSD } from "../../utils/formatters";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface ProductionProduct {
   id: string;
@@ -676,7 +677,7 @@ export const ProductionView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <select
+          <SearchableSelect
             value={selectedWarehouseId}
             onChange={(e) => setSelectedWarehouseId(e.target.value)}
             aria-label="Almacén de trabajo"
@@ -688,7 +689,7 @@ export const ProductionView: React.FC = () => {
                 {w.name}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
 
           <Button
             size="sm"
@@ -833,7 +834,7 @@ export const ProductionView: React.FC = () => {
             <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
               Historial de Desposte y Transformaciones
             </span>
-            <select
+            <SearchableSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label="Filtrar por estado"
@@ -843,7 +844,7 @@ export const ProductionView: React.FC = () => {
               <option value="COMPLETED">Completadas</option>
               <option value="DRAFT">Borradores</option>
               <option value="CANCELLED">Anuladas</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="overflow-x-auto">
@@ -1275,7 +1276,7 @@ export const ProductionView: React.FC = () => {
               <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-200 mb-1">
                 Almacén
               </label>
-              <select
+              <SearchableSelect
                 value={orderForm.warehouseId}
                 onChange={(e) =>
                   setOrderForm({ ...orderForm, warehouseId: e.target.value })
@@ -1287,14 +1288,14 @@ export const ProductionView: React.FC = () => {
                     {w.name}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-200 mb-1">
                 Tipo de Proceso
               </label>
-              <select
+              <SearchableSelect
                 value={orderForm.processType}
                 onChange={(e) =>
                   setOrderForm({
@@ -1315,14 +1316,14 @@ export const ProductionView: React.FC = () => {
                 <option value="TRANSFORMATION">
                   Transformación / Producción
                 </option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-200 mb-1">
                 Método de Costeo
               </label>
-              <select
+              <SearchableSelect
                 value={orderForm.costAllocationMethod}
                 onChange={(e) =>
                   setOrderForm({
@@ -1338,7 +1339,7 @@ export const ProductionView: React.FC = () => {
                   Prorrateo Proporcional al Peso Útil
                 </option>
                 <option value="EQUAL_UNIT">Costo Unitario Base Directo</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -1349,7 +1350,7 @@ export const ProductionView: React.FC = () => {
                 <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-200 mb-1">
                   Producto Base / Pieza a Consumir
                 </label>
-                <select
+                <SearchableSelect
                   value={orderForm.sourceProductId}
                   onChange={(e) =>
                     setOrderForm({
@@ -1366,7 +1367,7 @@ export const ProductionView: React.FC = () => {
                       {p.unitOfMeasure})
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
@@ -1444,7 +1445,7 @@ export const ProductionView: React.FC = () => {
                   className="grid grid-cols-12 gap-2 items-center bg-white dark:bg-neutral-900 p-2 rounded-lg border border-neutral-200 dark:border-neutral-800"
                 >
                   <div className="col-span-12 sm:col-span-5">
-                    <select
+                    <SearchableSelect
                       value={row.productId}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -1465,11 +1466,11 @@ export const ProductionView: React.FC = () => {
                             {p.sku} - {p.name} ({p.unitOfMeasure})
                           </option>
                         ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   <div className="col-span-6 sm:col-span-3">
-                    <select
+                    <SearchableSelect
                       value={row.outputType}
                       onChange={(e) => {
                         const val = e.target.value as
@@ -1486,7 +1487,7 @@ export const ProductionView: React.FC = () => {
                     >
                       <option value="FINAL_CUT">Corte Final</option>
                       <option value="INTERMEDIATE">Pieza Intermedia</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   <div className="col-span-5 sm:col-span-3">
@@ -1585,7 +1586,7 @@ export const ProductionView: React.FC = () => {
                 <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-200 mb-1">
                   Motivo de Merma
                 </label>
-                <select
+                <SearchableSelect
                   disabled={wasteQtyNum <= 0}
                   value={orderForm.wasteReasonId}
                   onChange={(e) =>
@@ -1604,7 +1605,7 @@ export const ProductionView: React.FC = () => {
                         {r.name}
                       </option>
                     ))}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -1664,7 +1665,7 @@ export const ProductionView: React.FC = () => {
             <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-200 mb-1">
               Almacén
             </label>
-            <select
+            <SearchableSelect
               required
               value={directWasteForm.warehouseId}
               onChange={(e) =>
@@ -1680,14 +1681,14 @@ export const ProductionView: React.FC = () => {
                   {w.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-200 mb-1">
               Producto (solo productos que admiten merma)
             </label>
-            <select
+            <SearchableSelect
               required
               value={directWasteForm.productId}
               onChange={(e) =>
@@ -1707,7 +1708,7 @@ export const ProductionView: React.FC = () => {
                     {p.unitOfMeasure})
                   </option>
                 ))}
-            </select>
+            </SearchableSelect>
             {products.filter((p) => p.allowsWaste).length === 0 && (
               <div className="mt-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-300 flex items-center justify-between gap-2">
                 <span>
@@ -1752,7 +1753,7 @@ export const ProductionView: React.FC = () => {
               <label className="block text-xs font-semibold text-neutral-800 dark:text-neutral-200 mb-1">
                 Motivo
               </label>
-              <select
+              <SearchableSelect
                 required
                 value={directWasteForm.wasteReasonId}
                 onChange={(e) =>
@@ -1770,7 +1771,7 @@ export const ProductionView: React.FC = () => {
                       {r.name}
                     </option>
                   ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

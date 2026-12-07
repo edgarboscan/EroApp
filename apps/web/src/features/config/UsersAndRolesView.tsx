@@ -30,6 +30,7 @@ import { LicenseInfo } from "@ero/shared";
 import { Modal } from "../../components/ui/Modal";
 import { showDestructiveConfirm } from "../../lib/sweetalert";
 import { NotificationPreferencesModal } from "../../components/notifications/NotificationPreferencesModal";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 export interface BranchWithWarehouses {
   id: string;
@@ -1516,7 +1517,7 @@ export const UsersAndRolesView: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
-              <select
+              <SearchableSelect
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
                 className="px-3 py-2 text-xs border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1529,9 +1530,9 @@ export const UsersAndRolesView: React.FC = () => {
                       {r.name}
                     </option>
                 ))}
-              </select>
+              </SearchableSelect>
 
-              <select
+              <SearchableSelect
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="px-3 py-2 text-xs border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1539,7 +1540,7 @@ export const UsersAndRolesView: React.FC = () => {
                 <option value="ALL">Todos los estados</option>
                 <option value="ACTIVE">Solo Activos</option>
                 <option value="SUSPENDED">Solo Suspendidos</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -1933,7 +1934,7 @@ export const UsersAndRolesView: React.FC = () => {
               <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
                 Rol en el Sistema *
               </label>
-              <select
+              <SearchableSelect
                 value={formRoleId}
                 onChange={(e) => setFormRoleId(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1945,7 +1946,7 @@ export const UsersAndRolesView: React.FC = () => {
                       {r.name}
                     </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -2218,7 +2219,7 @@ export const UsersAndRolesView: React.FC = () => {
                         </span>
                       </div>
                       {b.warehouses.length > 0 ? (
-                        <select
+                        <SearchableSelect
                           value={currentWhVal}
                           onChange={(e) => {
                             setFormWarehouseByBranch((prev) => ({
@@ -2234,7 +2235,7 @@ export const UsersAndRolesView: React.FC = () => {
                               {w.isDefault ? "• Principal" : ""}
                             </option>
                           ))}
-                        </select>
+                        </SearchableSelect>
                       ) : (
                         <span className="text-[10px] text-neutral-400 italic">
                           Sin depósitos activos
@@ -2412,7 +2413,7 @@ export const UsersAndRolesView: React.FC = () => {
             </div>
 
             <div className="flex flex-col sm:flex-row items-center gap-2">
-              <select
+              <SearchableSelect
                 value={sourceRoleIdToImport}
                 onChange={(e) => setSourceRoleIdToImport(e.target.value)}
                 className="w-full sm:flex-1 px-3 py-1.5 text-xs border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
@@ -2430,7 +2431,7 @@ export const UsersAndRolesView: React.FC = () => {
                       </option>
                     );
                   })}
-              </select>
+              </SearchableSelect>
 
               <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button

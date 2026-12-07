@@ -26,6 +26,7 @@ import { STANDARD_ISLR_CONCEPTS, formatMoneyUSD } from '@ero/shared';
 import { Modal } from '../../components/ui/Modal';
 import { InvoiceSearchModal } from '../../components/search';
 import { PdfViewerModal } from '../../components/ui/PdfViewerModal';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface WithholdingItem {
   id: string;
@@ -916,7 +917,7 @@ export const WithholdingsView: React.FC = () => {
               </button>
             </div>
             <div className="flex items-center gap-2">
-              <select
+              <SearchableSelect
                 value={selectedInvoiceId}
                 onChange={(e) => setSelectedInvoiceId(e.target.value)}
                 className="flex-1 py-2 px-3 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-sky-500 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
@@ -937,7 +938,7 @@ export const WithholdingsView: React.FC = () => {
                       {inv.supplierRif}) - Total: ${inv.totalAmount}
                     </option>
                   ))}
-              </select>
+              </SearchableSelect>
               <Button
                 type="button"
                 variant="outline"
@@ -997,7 +998,7 @@ export const WithholdingsView: React.FC = () => {
                 <label className="block font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Porcentaje de Retención
                 </label>
-                <select
+                <SearchableSelect
                   value={retainedPercentage}
                   onChange={(e) =>
                     setRetainedPercentage(Number(e.target.value))
@@ -1008,13 +1009,13 @@ export const WithholdingsView: React.FC = () => {
                   <option value={100}>
                     100% (Designación Especial / Contribuyente Sin RIF)
                   </option>
-                </select>
+                </SearchableSelect>
               </div>
               <div>
                 <label className="block font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Quincena Fiscal
                 </label>
-                <select
+                <SearchableSelect
                   value={fortnight}
                   onChange={(e) =>
                     setFortnight(e.target.value as "FIRST" | "SECOND")
@@ -1025,7 +1026,7 @@ export const WithholdingsView: React.FC = () => {
                   <option value="SECOND">
                     2da Quincena (Días 16 al último)
                   </option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           )}
@@ -1037,7 +1038,7 @@ export const WithholdingsView: React.FC = () => {
                 <label className="block font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   Concepto SENIAT (Decreto 1808)
                 </label>
-                <select
+                <SearchableSelect
                   value={conceptCode}
                   onChange={(e) => {
                     setConceptCode(e.target.value);
@@ -1059,7 +1060,7 @@ export const WithholdingsView: React.FC = () => {
                       {c.code} - {c.name}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
@@ -1067,7 +1068,7 @@ export const WithholdingsView: React.FC = () => {
                   <label className="block font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                     Tipo Persona
                   </label>
-                  <select
+                  <SearchableSelect
                     value={personType}
                     onChange={(e) => setPersonType(e.target.value)}
                     className="w-full py-2 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
@@ -1076,7 +1077,7 @@ export const WithholdingsView: React.FC = () => {
                     <option value="PNR">PN Residente</option>
                     <option value="PJND">PJ No Domiciliada</option>
                     <option value="PNNR">PN No Residente</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>

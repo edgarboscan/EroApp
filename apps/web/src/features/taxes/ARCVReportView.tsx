@@ -21,6 +21,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { formatMoneyUSD } from "../../utils/formatters";
 import { Modal } from "../../components/ui/Modal";
 import { PdfViewerModal } from "../../components/ui/PdfViewerModal";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface ARCVVoucher {
   id: string;
@@ -285,7 +286,7 @@ export const ARCVReportView: React.FC = () => {
             <div className="flex items-center gap-1.5  rounded-lg px-2.5 py-1 text-xs text-neutral-600 dark:text-neutral-100">
                           <Calendar className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
               <span className="font-medium">Año Gravable:</span>
-              <select
+              <SearchableSelect
                 value={taxYear}
                 onChange={(e) => setTaxYear(Number(e.target.value))}
                 disabled={loadingYears}
@@ -302,7 +303,7 @@ export const ARCVReportView: React.FC = () => {
                     </option>
                   ))
                 )}
-              </select>
+              </SearchableSelect>
             </div>
             <span className="text-xs text-neutral-500 dark:text-neutral-400">
               {filteredSuppliers.length} proveedores registrados

@@ -28,6 +28,7 @@ import {
 import { toast } from "sonner";
 import { useAuthStore } from "../../stores/authStore";
 import { formatMoneyVES, formatMoneyUSD, formatNumber } from "@ero/shared";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface EngineSettings {
   id?: string;
@@ -446,7 +447,7 @@ export function AutoPostingView() {
             <span className="text-xs text-gray-300">
               Estado de Asientos Generados:
             </span>
-            <select
+            <SearchableSelect
               value={settings.defaultEntryStatus}
               onChange={(e) =>
                 handleToggleSetting(
@@ -464,7 +465,7 @@ export function AutoPostingView() {
               <option value="DRAFT">
                 Borrador (DRAFT - Requiere Aprobación Contador)
               </option>
-            </select>
+            </SearchableSelect>
           </div>
         </div>
 
@@ -620,7 +621,7 @@ export function AutoPostingView() {
           </div>
 
           <div className="flex items-center gap-2">
-            <select
+            <SearchableSelect
               value={batchType}
               onChange={(e) => setBatchType(e.target.value)}
               aria-label="Tipo de documento a contabilizar masivamente"
@@ -630,9 +631,9 @@ export function AutoPostingView() {
               <option value="SALE_INVOICE">Solo Facturas de Venta</option>
               <option value="PURCHASE_INVOICE">Solo Facturas de Compra</option>
               <option value="AP_PAYMENT">Solo Pagos de Proveedores</option>
-            </select>
+            </SearchableSelect>
 
-            <select
+            <SearchableSelect
               value={batchLimit}
               onChange={(e) => setBatchLimit(Number(e.target.value))}
               aria-label="Límite de documentos por lote"
@@ -642,7 +643,7 @@ export function AutoPostingView() {
               <option value={50}>50 docs</option>
               <option value={100}>100 docs</option>
               <option value={250}>250 docs</option>
-            </select>
+            </SearchableSelect>
 
             <Button
               size="sm"
@@ -770,7 +771,7 @@ export function AutoPostingView() {
               <label className="text-xs font-medium text-gray-200">
                 Seleccionar Cuenta del Catálogo VEN-NIF:
               </label>
-              <select
+              <SearchableSelect
                 value={newAccountId}
                 onChange={(e) => setNewAccountId(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#242526] text-[#333333] dark:text-[#E0E0E0] rounded-lg text-sm"
@@ -781,7 +782,7 @@ export function AutoPostingView() {
                     {acc.code} - {acc.name} ({acc.accountType})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-gray-200">

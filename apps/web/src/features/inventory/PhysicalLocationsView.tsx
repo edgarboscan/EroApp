@@ -29,6 +29,7 @@ import {
   ProductSearchModal,
   ProductSearchItem,
 } from "../../components/search/ProductSearchModal";
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface WarehouseOption {
   id: string;
@@ -698,7 +699,7 @@ export const PhysicalLocationsView: React.FC = () => {
             <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
               Filtrar por Depósito / Almacén
             </label>
-            <select
+            <SearchableSelect
               value={selectedWarehouseId}
               onChange={(e) => setSelectedWarehouseId(e.target.value)}
               className="w-full h-9 px-3 text-xs bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -709,14 +710,14 @@ export const PhysicalLocationsView: React.FC = () => {
                   {w.name} ({w.code})
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
               Estado de Ocupación
             </label>
-            <select
+            <SearchableSelect
               value={occupancyFilter}
               onChange={(e) => setOccupancyFilter(e.target.value as any)}
               className="w-full h-9 px-3 text-xs bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -724,7 +725,7 @@ export const PhysicalLocationsView: React.FC = () => {
               <option value="ALL">Todas las Ubicaciones</option>
               <option value="ASSIGNED">Ocupadas (Con Producto)</option>
               <option value="UNASSIGNED">Libres (Sin Producto Asignado)</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>
@@ -773,7 +774,7 @@ export const PhysicalLocationsView: React.FC = () => {
             <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
               Almacén / Depósito *
             </label>
-            <select
+            <SearchableSelect
               value={modalState.warehouseId}
               onChange={(e) =>
                 setModalState({ ...modalState, warehouseId: e.target.value })
@@ -786,7 +787,7 @@ export const PhysicalLocationsView: React.FC = () => {
                   {w.name} ({w.code})
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

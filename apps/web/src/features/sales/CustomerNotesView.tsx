@@ -36,6 +36,7 @@ import {
   CreateCustomerNoteInput,
 } from '@ero/shared';
 import { formatMoneyUSD } from '../../utils/formatters';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface CustomerInvoiceOption {
   id: string;
@@ -483,7 +484,7 @@ export const CustomerNotesView: React.FC = () => {
     setActiveSearchRowIdx(null);
   };
 
-  // Selección rápida de producto mediante el <select>
+  // Selección rápida de producto mediante el <SearchableSelect>
   const handleProductSelect = (idx: number, productId: string) => {
     if (!productId) {
       handleUpdateItem(idx, 'productId', null);
@@ -941,7 +942,7 @@ export const CustomerNotesView: React.FC = () => {
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-400  dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -950,7 +951,7 @@ export const CustomerNotesView: React.FC = () => {
             <option value="ACTIVE">Activa / Con Saldo</option>
             <option value="APPLIED">Aplicada / Saldada</option>
             <option value="ANNULLED">Anulada</option>
-          </select>
+          </SearchableSelect>
         </div>
       </div>
 
@@ -1237,7 +1238,7 @@ export const CustomerNotesView: React.FC = () => {
                       </button>
                     )}
                   </div>
-                  <select
+                  <SearchableSelect
                     value={selectedInvoiceId}
                     onChange={(e) => setSelectedInvoiceId(e.target.value)}
                     disabled={!formCustomerId}
@@ -1250,7 +1251,7 @@ export const CustomerNotesView: React.FC = () => {
                         {inv.totalAmount.toFixed(2)} | Pendiente: ${inv.pendingBalance.toFixed(2)})
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 
@@ -1261,7 +1262,7 @@ export const CustomerNotesView: React.FC = () => {
                   <label className="text-xs font-semibold text-neutral-400  block mb-1">
                     Motivo Legal *
                   </label>
-                  <select
+                  <SearchableSelect
                     value={formReasonType}
                     onChange={(e) => setFormReasonType(e.target.value as CustomerNoteReasonType)}
                     className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-400  dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1282,7 +1283,7 @@ export const CustomerNotesView: React.FC = () => {
                         <option value="OTHER">Otro Recargo Comercial</option>
                       </>
                     )}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {/* Número de Control SENIAT */}
@@ -1305,7 +1306,7 @@ export const CustomerNotesView: React.FC = () => {
                     <label className="text-xs font-semibold text-neutral-400  block mb-1">
                       Almacén para Reingreso
                     </label>
-                    <select
+                    <SearchableSelect
                       value={formWarehouseId}
                       onChange={(e) => setFormWarehouseId(e.target.value)}
                       className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-400  dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
@@ -1315,7 +1316,7 @@ export const CustomerNotesView: React.FC = () => {
                           {w.name} ({w.code})
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 ) : (
                   <div>
@@ -1381,7 +1382,7 @@ export const CustomerNotesView: React.FC = () => {
                         {/* Descripción y Selector de Producto */}
                         <div className="col-span-12 sm:col-span-5 space-y-1.5">
                           <div className="flex items-center gap-1.5">
-                            <select
+                            <SearchableSelect
                               value={it.productId || ""}
                               onChange={(e) =>
                                 handleProductSelect(idx, e.target.value)
@@ -1415,7 +1416,7 @@ export const CustomerNotesView: React.FC = () => {
                                   </option>
                                 ))}
                               </optgroup>
-                            </select>
+                            </SearchableSelect>
                             <Button
                               type="button"
                               variant="outline"
@@ -1850,7 +1851,7 @@ export const CustomerNotesView: React.FC = () => {
                     Este cliente no posee facturas ni cuentas por cobrar pendientes.
                   </div>
                 ) : (
-                  <select
+                  <SearchableSelect
                     value={selectedReceivableId}
                     onChange={(e) => {
                       setSelectedReceivableId(e.target.value);
@@ -1868,7 +1869,7 @@ export const CustomerNotesView: React.FC = () => {
                         {r.amountTotal.toFixed(2)})
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 )}
               </div>
 

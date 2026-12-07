@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import type { PreparationStation, ItemPreparationStatus } from '@ero/shared';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
 interface KDSItem {
   id: string;
@@ -280,7 +281,7 @@ export const KitchenDisplayView: React.FC = () => {
         </div>
 
         {/* Filtro por Mozo */}
-        <select
+        <SearchableSelect
           value={selectedWaiter}
           onChange={(e) => setSelectedWaiter(e.target.value)}
           className="px-2.5 py-1.5 text-xs bg-gray-800 border border-gray-700 rounded-lg text-gray-200 focus-visible:ring-2 focus-visible:ring-amber-500"
@@ -291,10 +292,10 @@ export const KitchenDisplayView: React.FC = () => {
               Mozo: {w}
             </option>
           ))}
-        </select>
+        </SearchableSelect>
 
         {/* Filtro por Mesa */}
-        <select
+        <SearchableSelect
           value={selectedTable}
           onChange={(e) => setSelectedTable(e.target.value)}
           className="px-2.5 py-1.5 text-xs bg-gray-800 border border-gray-700 rounded-lg text-gray-200 focus-visible:ring-2 focus-visible:ring-amber-500"
@@ -305,7 +306,7 @@ export const KitchenDisplayView: React.FC = () => {
               {label}
             </option>
           ))}
-        </select>
+        </SearchableSelect>
 
         {/* Búsqueda rápida */}
         <div className="relative flex-1 max-w-xs ml-auto">
