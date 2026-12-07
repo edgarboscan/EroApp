@@ -29,7 +29,7 @@ export const accountingRouter = new Hono<AppEnv>();
 // ============================================================================
 
 // GET /api/accounting/accounts - Listado / árbol de cuentas con saldos calculados
-accountingRouter.get('/accounts', authenticate, authorize('accounting', 'read'), async (c) => {
+accountingRouter.get('/accounts', authenticate, authorize(['accounting.read', 'payables.create', 'purchases.create']), async (c) => {
   const user = c.get('user');
   const search = c.req.query('search');
   const type = c.req.query('type');

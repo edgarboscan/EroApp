@@ -114,8 +114,10 @@ export function AutoPostingView() {
   const [batchLogs, setBatchLogs] = useState<string[]>([]);
 
   useEffect(() => {
-    loadAllData();
-  }, []);
+    if (token) {
+      loadAllData();
+    }
+  }, [token]);
 
   const loadAllData = async () => {
     setLoading(true);

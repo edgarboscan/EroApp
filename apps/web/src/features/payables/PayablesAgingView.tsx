@@ -364,7 +364,7 @@ export const PayablesAgingView: React.FC = () => {
                     <p className="font-medium text-neutral-800 dark:text-neutral-200">
                       No hay cuentas por pagar con saldo pendiente
                     </p>
-                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+                    <p className="tex|t-xs text-neutral-500 dark:text-neutral-400 mt-1">
                       Todas las obligaciones comerciales se encuentran
                       solventes.
                     </p>

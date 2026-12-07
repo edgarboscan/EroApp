@@ -20,9 +20,9 @@ interface AccountingAccountOption {
   id: string;
   code: string;
   name: string;
-  type: string;
+  accountType?: string;
   level: number;
-  isDetailAccount?: boolean;
+  acceptsPostings?: boolean;
 }
 
 interface BankAccountOption {
@@ -138,7 +138,8 @@ export const SupplierExpenseInvoiceModal: React.FC<SupplierExpenseInvoiceModalPr
         if (accRes.ok) {
           const accJson = await accRes.json();
           const allAcc: AccountingAccountOption[] = Array.isArray(accJson.data) ? accJson.data : [];
-          setAccounts(allAcc.filter((a) => a.level >= 3 || a.isDetailAccount));
+          const postable = allAcc.filter((a) => a.acceptsPostings || a.level >= 3);
+          setAccounts(postable.length > 0 ? postable : allAcc);
         }
         if (bankRes.ok) {
           const bankJson = await bankRes.json();
@@ -317,7 +318,7 @@ export const SupplierExpenseInvoiceModal: React.FC<SupplierExpenseInvoiceModalPr
       title="Registrar Factura de Servicio, Mobiliario o Equipo"
       subtitle="Carga facturas sin inventario físico para generar CxP, programar pagos en Tesorería y emitir retenciones SENIAT"
       icon={<Receipt className="w-5 h-5 text-sky-600" />}
-      size="2xl"
+      size="4xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Cabecera: Proveedor, Sucursal y Clasificación */}
