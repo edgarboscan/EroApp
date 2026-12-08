@@ -65,25 +65,25 @@ const EMAIL_TEMPLATES = [
   {
     id: 'account_statement',
     title: 'Estado de Cuenta & Cobranza',
-    subject: 'Estado de Cuenta y Notificación de Saldo - ERO ERP',
+    subject: 'Estado de Cuenta y Notificación de Saldo - AUREO ERP',
     body: 'Estimado cliente,\n\nPor medio de la presente le hacemos llegar el resumen actualizado de su estado de cuenta comercial. Le agradecemos verificar las partidas detalladas y proceder con la conciliación del saldo pendiente a la brevedad posible.\n\nQuedamos a su disposición para cualquier aclaratoria contable o administrativa.\n\nAtentamente,\nDepartamento de Administración y Cobranzas',
   },
   {
     id: 'invoice_delivery',
     title: 'Envío de Factura / Documento Mercantil',
-    subject: 'Emisión de Factura Fiscal y Documento de Entrega - ERO ERP',
+    subject: 'Emisión de Factura Fiscal y Documento de Entrega - AUREO ERP',
     body: 'Estimado cliente,\n\nAdjunto a este correo encontrará el documento fiscal correspondiente a su más reciente operación comercial con nuestra empresa. Este comprobante cuenta con validez legal y certificación oficial.\n\nAgradecemos confirmar la recepción del mismo.\n\nAtentamente,\nGerencia de Ventas y Facturación',
   },
   {
     id: 'retention_proof',
     title: 'Comprobante de Retención IVA / ISLR',
-    subject: 'Comprobante Oficial de Retención de Impuestos (SENIAT) - ERO ERP',
+    subject: 'Comprobante Oficial de Retención de Impuestos (SENIAT) - AUREO ERP',
     body: 'Estimado proveedor,\n\nCumpliendo con las normativas tributarias vigentes del SENIAT, le hacemos entrega del comprobante formal de retención practicada sobre su última factura de servicios / suministros.\n\nPor favor proceda a registrar el crédito fiscal correspondiente en su declaración periódica.\n\nAtentamente,\nDepartamento de Tributos y Finanzas',
   },
   {
     id: 'quotation_proposal',
     title: 'Cotización / Propuesta Comercial',
-    subject: 'Cotización de Productos y Servicios - ERO ERP',
+    subject: 'Cotización de Productos y Servicios - AUREO ERP',
     body: 'Estimado cliente,\n\nEs un placer saludarle. En atención a su solicitud, le presentamos nuestra cotización comercial con los precios, condiciones de entrega y vigencia estipuladas para los rubros solicitados.\n\nEsperamos que esta propuesta sea de su agrado para formalizar la orden de pedido.\n\nAtentamente,\nEquipo de Atención Comercial',
   },
 ];
@@ -748,7 +748,7 @@ export const MailComposerModal: React.FC = () => {
             <span>
               Remitente: <strong>{currentUser?.fullName || currentUser?.username}</strong> ({smtpStatus?.user || 'edgarboscan@gmail.com'})
             </span>
-            <span className="italic">Plantilla Oficial ERO ERP VE</span>
+            <span className="italic">Plantilla Oficial AUREO ERP</span>
           </div>
 
           {/* Botones de Acción */}

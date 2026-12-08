@@ -364,44 +364,117 @@ export class SuppliersService {
     return query<any>(`SELECT id, code, name FROM banks WHERE is_active = 1 ORDER BY name ASC`);
   }
 
-  // --- PRODUCTOS POR PROVEEDOR ---
+  // --- PRODUCTOS POR PROVEEDOR (VINCULADOS + HISTORIAL DE COMPRAS) ---
   static async getSupplierProducts(supplierId: string, companyId: string) {
-    const rows = await query<any>(
+    // 1. Productos vinculados explícitamente en supplier_products
+    const linkedRows = await query<any>(
       `SELECT sp.id, sp.supplier_id, sp.product_id, sp.supplier_product_code,
               sp.cost_price_usd, sp.delivery_lead_time_days, sp.is_preferred, sp.notes,
               sp.created_at, sp.updated_at,
               p.name AS product_name, p.sku, p.barcode,
-              b.name AS brand_name,
-              u.symbol AS unit_symbol,
+              p.brand AS brand_name,
+              p.unit_of_measure AS unit_symbol,
               d.name AS department_name
        FROM supplier_products sp
        INNER JOIN products p ON sp.product_id = p.id
-       LEFT JOIN brands b ON p.brand_id = b.id
-       LEFT JOIN units_of_measure u ON p.unit_of_measure_id = u.id
        LEFT JOIN departments d ON p.department_id = d.id
        WHERE sp.supplier_id = ? AND sp.company_id = ?
        ORDER BY sp.is_preferred DESC, p.name ASC`,
       [supplierId, companyId]
     );
 
-    return rows.map((r) => ({
-      id: r.id,
-      supplierId: r.supplier_id,
-      productId: r.product_id,
-      productName: r.product_name,
-      sku: r.sku,
-      barcode: r.barcode,
-      brandName: r.brand_name || null,
-      unitSymbol: r.unit_symbol || null,
-      departmentName: r.department_name || null,
-      supplierProductCode: r.supplier_product_code || null,
-      costPriceUsd: Number(r.cost_price_usd || 0),
-      deliveryLeadTimeDays: Number(r.delivery_lead_time_days || 0),
-      isPreferred: Boolean(r.is_preferred),
-      notes: r.notes || null,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-    }));
+    // 2. Productos que este proveedor ha vendido a la empresa (facturas de compra y recepciones)
+    const purchasedRows = await query<any>(
+      `SELECT p.id AS product_id, p.name AS product_name, p.sku, p.barcode,
+              p.brand AS brand_name, p.unit_of_measure AS unit_symbol,
+              d.name AS department_name,
+              SUM(hist.qty) AS total_purchased_qty,
+              COUNT(*) AS purchase_count,
+              SUBSTRING_INDEX(GROUP_CONCAT(hist.unit_cost_usd ORDER BY hist.doc_date DESC SEPARATOR ','), ',', 1) AS last_cost_usd,
+              MAX(hist.doc_date) AS last_purchased_at
+       FROM (
+         SELECT pii.product_id, pii.quantity AS qty, pii.unit_price AS unit_cost_usd, pi.invoice_date AS doc_date
+         FROM purchase_invoice_items pii
+         INNER JOIN purchase_invoices pi ON pii.invoice_id = pi.id
+         INNER JOIN branches br ON pi.branch_id = br.id
+         WHERE pi.supplier_id = ? AND br.company_id = ? AND pi.status <> 'ANNULLED' AND pii.product_id IS NOT NULL
+         UNION ALL
+         SELECT gri.product_id, gri.quantity_received AS qty, gri.unit_cost AS unit_cost_usd, gr.receipt_date AS doc_date
+         FROM goods_receipt_items gri
+         INNER JOIN goods_receipts gr ON gri.receipt_id = gr.id
+         INNER JOIN branches br ON gr.branch_id = br.id
+         WHERE gr.supplier_id = ? AND br.company_id = ? AND gr.status <> 'CANCELLED' AND gr.purchase_invoice_id IS NULL
+       ) hist
+       INNER JOIN products p ON hist.product_id = p.id
+       LEFT JOIN departments d ON p.department_id = d.id
+       GROUP BY p.id, p.name, p.sku, p.barcode, p.brand, p.unit_of_measure, d.name
+       ORDER BY last_purchased_at DESC, p.name ASC`,
+      [supplierId, companyId, supplierId, companyId]
+    );
+
+    const purchaseMap = new Map<string, any>();
+    for (const pr of purchasedRows) {
+      purchaseMap.set(pr.product_id, pr);
+    }
+
+    const resultMap = new Map<string, any>();
+
+    for (const r of linkedRows) {
+      const hist = purchaseMap.get(r.product_id);
+      resultMap.set(r.product_id, {
+        id: r.id,
+        supplierId: r.supplier_id,
+        productId: r.product_id,
+        productName: r.product_name,
+        sku: r.sku,
+        barcode: r.barcode,
+        brandName: r.brand_name || null,
+        unitSymbol: r.unit_symbol || null,
+        departmentName: r.department_name || null,
+        supplierProductCode: r.supplier_product_code || null,
+        costPriceUsd: Number(r.cost_price_usd || 0),
+        deliveryLeadTimeDays: Number(r.delivery_lead_time_days || 0),
+        isPreferred: Boolean(r.is_preferred),
+        notes: r.notes || null,
+        isLinked: true,
+        totalPurchasedQty: hist ? Number(hist.total_purchased_qty || 0) : 0,
+        purchaseCount: hist ? Number(hist.purchase_count || 0) : 0,
+        lastPurchasedCostUsd: hist ? Number(hist.last_cost_usd || 0) : 0,
+        lastPurchasedAt: hist?.last_purchased_at || null,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      });
+    }
+
+    for (const pr of purchasedRows) {
+      if (resultMap.has(pr.product_id)) continue;
+      const lastCost = Number(pr.last_cost_usd || 0);
+      resultMap.set(pr.product_id, {
+        id: `hist-${pr.product_id}`,
+        supplierId,
+        productId: pr.product_id,
+        productName: pr.product_name,
+        sku: pr.sku,
+        barcode: pr.barcode,
+        brandName: pr.brand_name || null,
+        unitSymbol: pr.unit_symbol || null,
+        departmentName: pr.department_name || null,
+        supplierProductCode: null,
+        costPriceUsd: lastCost,
+        deliveryLeadTimeDays: 0,
+        isPreferred: false,
+        notes: null,
+        isLinked: false,
+        totalPurchasedQty: Number(pr.total_purchased_qty || 0),
+        purchaseCount: Number(pr.purchase_count || 0),
+        lastPurchasedCostUsd: lastCost,
+        lastPurchasedAt: pr.last_purchased_at || null,
+        createdAt: pr.last_purchased_at || new Date().toISOString(),
+        updatedAt: pr.last_purchased_at || new Date().toISOString(),
+      });
+    }
+
+    return Array.from(resultMap.values());
   }
 
   static async addOrUpdateSupplierProduct(supplierId: string, companyId: string, data: SupplierProductInput) {

@@ -91,6 +91,13 @@ export const posSaleSubmitSchema = z.object({
   
   isCredit: z.boolean().default(false),
   creditDays: z.number().int().min(0).default(0),
+  fulfillmentType: z.enum(['IN_STORE', 'PICKUP', 'DELIVERY']).default('IN_STORE'),
+  deliveryAddress: z.string().max(255).optional().nullable(),
+  deliveryPhone: z.string().max(40).optional().nullable(),
+  deliveryDriverName: z.string().max(120).optional().nullable(),
+  deliveryNotes: z.string().max(255).optional().nullable(),
+  deliveryFeeMode: z.enum(['NONE', 'INCLUDED_IN_INVOICE', 'PAY_ON_DELIVERY']).default('NONE'),
+  deliveryFeeUsd: z.number().min(0).default(0),
   notes: z.string().max(255).optional().nullable(),
   restaurantOrderId: z.string().optional().nullable(),
 });

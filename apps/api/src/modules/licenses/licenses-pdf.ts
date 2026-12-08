@@ -72,7 +72,7 @@ export class LicensesPdfEngine {
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(10);
       doc.setFont('helvetica', 'bold');
-      doc.text('ERO ERP', margin + 6, y + 9);
+      doc.text('AUREO ERP', margin + 6, y + 9);
     }
 
     doc.setTextColor(...this.COLOR_PRIMARY);
@@ -83,7 +83,7 @@ export class LicensesPdfEngine {
     doc.setTextColor(...this.COLOR_MUTED);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
-    doc.text('ERO Enterprise Resource Planning Software - Sistema de Gestión Comercial y Fiscal', margin + 32, y + 11);
+    doc.text('AUREO Enterprise Resource Planning Software - Sistema de Gestión Comercial y Fiscal', margin + 32, y + 11);
 
     const issueDateStr = new Date().toLocaleDateString('es-VE', {
       year: 'numeric',
@@ -389,7 +389,7 @@ export class LicensesPdfEngine {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.8);
     const disclaimer =
-      'AVISO LEGAL DE SEGURIDAD CRIPTOGRÁFICA: Este certificado valida el uso legal y exclusivo del software ERO ERP en el servidor anfitrión con ' +
+      'AVISO LEGAL DE SEGURIDAD CRIPTOGRÁFICA: Este certificado valida el uso legal y exclusivo del software AUREO ERP en el servidor anfitrión con ' +
       `Hardware Fingerprint ${license.hardwareFingerprint}. La licencia está vinculada a la Razón Social y RIF del cliente y se encuentra cifrada bajo ` +
       'el estándar militar AES-256-GCM con verificación de integridad HMAC-SHA256. Prohibida su duplicación o transferencia no autorizada.';
     doc.text(doc.splitTextToSize(disclaimer, pageWidth - (margin * 2) - 6), margin + 3, y + 4.5);
@@ -420,7 +420,7 @@ export class LicensesPdfEngine {
     doc.setTextColor(...this.COLOR_MUTED);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
-    doc.text('ERO ERP Global Software Systems', sign1X + signWidth / 2, y + 19.5, { align: 'center' });
+    doc.text('AUREO ERP Global Software Systems', sign1X + signWidth / 2, y + 19.5, { align: 'center' });
     doc.text(license.companyName ? license.companyName.slice(0, 35) : 'Firma y Sello Autorizado', sign2X + signWidth / 2, y + 19.5, { align: 'center' });
 
     // Pie de página con numeración
@@ -431,7 +431,7 @@ export class LicensesPdfEngine {
       doc.setFontSize(6.5);
       doc.setFont('helvetica', 'normal');
       doc.text(
-        `ERO ERP - Certificado de Licencia Oficial | Página ${p} de ${pageCount}`,
+        `AUREO ERP - Certificado de Licencia Oficial | Página ${p} de ${pageCount}`,
         pageWidth / 2,
         pageHeight - 6,
         { align: 'center' }

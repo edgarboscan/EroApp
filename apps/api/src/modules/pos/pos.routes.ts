@@ -11,10 +11,12 @@ import {
   verifyCashShiftSchema,
   depositCashShiftSchema,
   resolveDiscrepancySchema,
+  casheaVerifyOrderSchema,
   isSuperAdminRole,
   isSupervisorOrAdminRole,
 } from '@ero/shared';
 import { POSService } from './pos.service';
+import { CasheaService } from '../config/cashea.service';
 import { authenticate, AppEnv } from '../../middleware/auth';
 import { authorize } from '../../middleware/rbac';
 import { query } from '../../db';
@@ -522,3 +524,35 @@ posRouter.get('/fiscal-reports', authenticate, authorize('pos', 'read'), async (
     return c.json({ success: false, error: { code: 'FISCAL_REPORTS_FETCH_FAILED', message: error.message } }, 500);
   }
 });
+
+// GET /api/pos/cashea/status - Estado público de integración Cashea para Caja
+posRouter.get('/cashea/status', authenticate, authorize('pos', 'read'), async (c) => {
+  const user = c.get('user');
+  try {
+    const data = await CasheaService.getPosStatus(user.companyId);
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'CASHEA_STATUS_FAILED', message: error.message } }, 500);
+  }
+});
+
+// POST /api/pos/cashea/verify-order - Validar/confirmar orden de cobro con Cashea API
+posRouter.post(
+  '/cashea/verify-order',
+  authenticate,
+  authorize('pos', 'create_sale'),
+  zValidator('json', casheaVerifyOrderSchema, validationHook),
+  async (c) => {
+    const user = c.get('user');
+    const body = c.req.valid('json');
+    try {
+      const data = await CasheaService.verifyOrder(user.companyId, {
+        ...body,
+        branchId: body.branchId || user.branchId || null,
+      });
+      return c.json({ success: true, data });
+    } catch (error: any) {
+      return c.json({ success: false, error: { code: 'CASHEA_VERIFY_FAILED', message: error.message } }, 400);
+    }
+  }
+);

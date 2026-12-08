@@ -480,6 +480,10 @@ export const USER_GUIDES: GuideItem[] = [
         title: '2. Cálculo de Costo en Productos Compuestos (Recetas)',
         description: 'Configure la opción "Cálculo de Costo en Productos Compuestos (Recetas)" eligiendo entre "Suma del Costo de los Ingredientes" (COST_PRICE) o "Suma del Precio de Venta de los Ingredientes" (SALE_PRICE). Al guardar una receta en el Catálogo, el sistema suma los ingredientes convertidos a su unidad base y aplica automáticamente el margen de utilidad del Departamento, Grupo o Subgrupo para calcular el Precio Base.',
       },
+      {
+        title: '3. Visibilidad de Materia Prima en Caja (POS)',
+        description: 'En "Configuración > Empresa & Reglas > Reglas de Negocio", active o desactive "Mostrar Productos Tipo Materia Prima en Caja (POS)". Por defecto está desactivado para ocultar insumos/ingredientes de recetas en la pantalla de cobro.',
+      },
     ],
   },
   {
@@ -796,6 +800,13 @@ export const BUSINESS_RULES_EXPLANATION: BusinessRuleExplanation[] = [
     configurationGuide: 'Configuración > Empresa & Reglas > Reglas de Negocio > Cálculo de Costo en Productos Compuestos (Recetas).',
     auditImpact: 'Garantiza márgenes consistentes en productos armados y trazabilidad exacta del costo unitario y consumo por receta en Kardex.',
   },
+  {
+    name: 'Visibilidad de Productos Tipo Materia Prima en POS',
+    legalContext: 'Control Operativo de Catálogo de Ventas e Insumos',
+    description: 'Determina si los productos clasificados como Materia Prima (raw_material) se muestran o se ocultan en el catálogo de Caja (POS). Por defecto permanece desactivado para evitar la venta directa de ingredientes reservados para producción o recetas.',
+    configurationGuide: 'Configuración > Empresa & Reglas > Reglas de Negocio > Mostrar Productos Tipo "Materia Prima" en Caja (POS).',
+    auditImpact: 'Evita distorsiones de stock en insumos de producción y errores de facturación por parte del cajero.',
+  },
 ];
 
 export const ACCOUNTING_SUBMODULES = [
@@ -908,7 +919,7 @@ export function generateUserManualMarkdown(generatedBy: string): string {
   let doc = '';
 
   doc += `# MANUAL OFICIAL DE USUARIO Y PROCEDIMIENTOS OPERATIVOS\n`;
-  doc += `**Sistema ERO ERP VE - Edición Empresarial**\n`;
+  doc += `**Sistema AUREO ERP - Edición Empresarial**\n`;
   doc += `*Fecha de Generación: ${now.toLocaleDateString('es-VE')} ${now.toLocaleTimeString('es-VE')}*\n`;
   doc += `*Generado por: ${generatedBy}*\n\n`;
   doc += `---\n\n`;
@@ -958,7 +969,7 @@ export function generateUserManualMarkdown(generatedBy: string): string {
 
   doc += `---\n\n`;
   doc += `## 4. MANUAL DETALLADO DEL MÓDULO CONTABLE VEN-NIF\n\n`;
-  doc += `El módulo contable de ERO ERP está homologado bajo el Código de Comercio de Venezuela (Art. 32-38) y las normas VEN-NIF (NIIF para PYMES), con doble moneda funcional (VES y USD), partida doble estricta, motor de contabilización automática en tiempo real, ajuste por inflación VEN-NIF B-10 (INPC BCV) y regularización cambiaria.\n\n`;
+  doc += `El módulo contable de AUREO ERP está homologado bajo el Código de Comercio de Venezuela (Art. 32-38) y las normas VEN-NIF (NIIF para PYMES), con doble moneda funcional (VES y USD), partida doble estricta, motor de contabilización automática en tiempo real, ajuste por inflación VEN-NIF B-10 (INPC BCV) y regularización cambiaria.\n\n`;
 
   doc += `### 4.1 Submódulos Contables\n`;
   ACCOUNTING_SUBMODULES.forEach((sub) => {

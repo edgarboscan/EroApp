@@ -109,7 +109,7 @@ export class MailerService {
           const user = (c.smtp_user || '').trim();
           const pass = c.smtp_password ? this.decryptPassword(c.smtp_password).replace(/\s+/g, '').trim() : '';
           const port = Number(c.smtp_port) || 587;
-          const senderName = (c.smtp_from_name || '').trim() || 'ERO ERP VE - Sistema Empresarial';
+          const senderName = (c.smtp_from_name || '').trim() || 'AUREO ERP - Sistema Empresarial';
           const secure = c.smtp_secure === 'ssl' || port === 465;
           const enabled = Boolean(c.smtp_enabled);
 
@@ -154,7 +154,7 @@ export class MailerService {
     const user = (process.env.auth_username || process.env.AUTH_USERNAME || process.env.SMTP_USER || '').trim();
     const rawPass = process.env.auth_password || process.env.AUTH_PASSWORD || process.env.SMTP_PASS || '';
     const pass = rawPass.replace(/\s+/g, '').trim();
-    const senderName = process.env.MAIL_FROM_NAME || process.env.SMTP_FROM_NAME || 'ERO ERP VE - Sistema Empresarial';
+    const senderName = process.env.MAIL_FROM_NAME || process.env.SMTP_FROM_NAME || 'AUREO ERP - Sistema Empresarial';
     const isConfigured = Boolean(host && user && pass);
 
     return {
@@ -337,7 +337,7 @@ export class MailerService {
                 <tr>
                   <td>
                     <h1 style="margin: 0; font-size: 18px; font-weight: bold; color: #FFFFFF; letter-spacing: 0.5px;">
-                      ERO ERP VE
+                      AUREO ERP
                     </h1>
                     <span style="font-size: 11px; color: #94A3B8; text-transform: uppercase; letter-spacing: 1px;">
                       Sistema de Gestión Comercial y Fiscal
@@ -380,11 +380,11 @@ export class MailerService {
           <tr>
             <td style="background-color: #F8FAFC; padding: 16px 24px; border-top: 1px solid #E2E8F0; text-align: center;">
               <p style="margin: 0; font-size: 11px; color: #64748B; line-height: 1.4;">
-                Este correo fue generado automáticamente por ERO ERP conforme a los datos registrados por el operador emisor.
+                Este correo fue generado automáticamente por AUREO ERP conforme a los datos registrados por el operador emisor.
                 Si no esperaba este mensaje, por favor ignórelo o comuníquese con el administrador del sistema.
               </p>
               <p style="margin: 6px 0 0 0; font-size: 10px; color: #94A3B8;">
-                © ${new Date().getFullYear()} ERO ERP VE. Todos los derechos reservados.
+                © ${new Date().getFullYear()} AUREO ERP. Todos los derechos reservados.
               </p>
             </td>
           </tr>

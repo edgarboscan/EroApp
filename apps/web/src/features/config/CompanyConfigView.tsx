@@ -544,6 +544,7 @@ export const CompanyConfigView: React.FC = () => {
     requireApprovalNegativeStock: true,
     retentionPeriodYears: 5,
     compositeCostSource: "COST_PRICE",
+    showRawMaterialsInPos: false,
   });
 
   // Modales
@@ -1895,7 +1896,7 @@ export const CompanyConfigView: React.FC = () => {
                         <div className="w-12 h-12 rounded-lg bg-neutral-900 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 p-1.5 flex items-center justify-center shrink-0 shadow-xs">
                           <img
                             src="/logo.webp"
-                            alt="Logo Predeterminado ERO"
+                            alt="Logo Predeterminado AUREO"
                             className="w-full h-full object-contain"
                           />
                         </div>
@@ -1904,7 +1905,7 @@ export const CompanyConfigView: React.FC = () => {
                             Logo Predeterminado del Sistema
                           </span>
                           <span className="block text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                            Insignia oficial ERO en formato WebP de alta
+                            Insignia oficial AUREO en formato WebP de alta
                             fidelidad y máxima compresión.
                           </span>
                         </div>
@@ -2797,6 +2798,36 @@ export const CompanyConfigView: React.FC = () => {
                       notificará al cajero y solicitará credenciales de
                       autorización de un supervisor o administrador para
                       continuar.
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex items-start gap-3 pt-2 border-t border-neutral-200 dark:border-neutral-700">
+                  <input
+                    type="checkbox"
+                    id="showRawMaterialsInPos"
+                    checked={Boolean(rules.showRawMaterialsInPos)}
+                    onChange={(e) =>
+                      setRules({
+                        ...rules,
+                        showRawMaterialsInPos: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 border-neutral-300 dark:border-neutral-700 mt-0.5"
+                  />
+                  <label
+                    htmlFor="showRawMaterialsInPos"
+                    className="text-xs cursor-pointer"
+                  >
+                    <span className="font-bold text-neutral-900 dark:text-neutral-100 block">
+                      Mostrar Productos Tipo "Materia Prima" en Caja (POS)
+                    </span>
+                    <span className="text-neutral-500 dark:text-neutral-400">
+                      Si está activo, los productos clasificados como Materia
+                      Prima (insumos o ingredientes de recetas) también se
+                      mostrarán en el catálogo de ventas del POS. Si está
+                      desactivado, se ocultarán del POS para evitar ventas
+                      accidentales de insumos.
                     </span>
                   </label>
                 </div>

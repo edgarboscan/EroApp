@@ -20,6 +20,13 @@ export interface FiscalInvoiceTicketData {
   customerName: string;
   customerRif: string;
   customerAddress?: string;
+  fulfillmentType?: 'IN_STORE' | 'PICKUP' | 'DELIVERY';
+  deliveryAddress?: string;
+  deliveryPhone?: string;
+  deliveryDriverName?: string;
+  deliveryNotes?: string;
+  deliveryFeeMode?: 'NONE' | 'INCLUDED_IN_INVOICE' | 'PAY_ON_DELIVERY';
+  deliveryFeeUsd?: number;
   items: Array<{
     name: string;
     quantity: number;
@@ -455,6 +462,37 @@ export const FiscalInvoiceModal: React.FC<FiscalInvoiceModalProps> = ({
               <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">CLIENTE:</span> {data.customerName}</div>
               <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">RIF/CI:</span> {data.customerRif}</div>
               {data.customerAddress && <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">DIR:</span> {data.customerAddress}</div>}
+              {data.fulfillmentType && data.fulfillmentType !== 'IN_STORE' && (
+                <div className="mt-1 pt-1 border-t border-dotted border-neutral-300 dark:border-neutral-700">
+                  <div>
+                    <span className="font-semibold text-neutral-900 dark:text-neutral-100">ENTREGA:</span>{' '}
+                    {data.fulfillmentType === 'DELIVERY' ? 'DELIVERY A DOMICILIO' : 'PICKUP (RETIRO EN TIENDA)'}
+                  </div>
+                  {data.deliveryAddress && (
+                    <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">DIR. ENTREGA:</span> {data.deliveryAddress}</div>
+                  )}
+                  {data.deliveryPhone && (
+                    <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">TEL. ENTREGA:</span> {data.deliveryPhone}</div>
+                  )}
+                  {data.deliveryDriverName && (
+                    <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">REPARTIDOR:</span> {data.deliveryDriverName}</div>
+                  )}
+                  {data.deliveryNotes && (
+                    <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">NOTA ENTREGA:</span> {data.deliveryNotes}</div>
+                  )}
+                  {data.deliveryFeeMode === 'INCLUDED_IN_INVOICE' && (data.deliveryFeeUsd || 0) > 0 && (
+                    <div>
+                      <span className="font-semibold text-neutral-900 dark:text-neutral-100">COSTO DELIVERY (INCLUIDO):</span>{' '}
+                      {formatMoneyUSD(data.deliveryFeeUsd || 0)} ({formatMoneyVES((data.deliveryFeeUsd || 0) * data.exchangeRate)})
+                    </div>
+                  )}
+                  {data.deliveryFeeMode === 'PAY_ON_DELIVERY' && (data.deliveryFeeUsd || 0) > 0 && (
+                    <div className="font-bold">
+                      DELIVERY POR COBRAR AL ENTREGAR: {formatMoneyUSD(data.deliveryFeeUsd || 0)} ({formatMoneyVES((data.deliveryFeeUsd || 0) * data.exchangeRate)})
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Items Header */}

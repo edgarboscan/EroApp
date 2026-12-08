@@ -45,11 +45,13 @@ interface EngineSettings {
 
 interface EngineStats {
   totalPostedEntries: number;
+  totalDraftEntries?: number;
   totalPostedVes: number;
   totalPostedUsd: number;
   pendingSalesInvoices: number;
   pendingPurchaseInvoices: number;
   pendingPayablePayments: number;
+  lockedPendingCount?: number;
 }
 
 interface MappingItem {
@@ -90,11 +92,13 @@ export function AutoPostingView() {
 
   const [stats, setStats] = useState<EngineStats>({
     totalPostedEntries: 0,
+    totalDraftEntries: 0,
     totalPostedVes: 0,
     totalPostedUsd: 0,
     pendingSalesInvoices: 0,
     pendingPurchaseInvoices: 0,
     pendingPayablePayments: 0,
+    lockedPendingCount: 0,
   });
 
   const [mappings, setMappings] = useState<MappingItem[]>([]);
@@ -281,10 +285,10 @@ export function AutoPostingView() {
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
-          const { processed, posted, errors, details } = json.data;
+          const { posted, skipped = 0, errors, details } = json.data;
           setBatchLogs(details || []);
           toast.success(
-            `Proceso finalizado: ${posted} asentados, ${errors} errores`,
+            `Proceso finalizado: ${posted} contabilizados${skipped > 0 ? `, ${skipped} omitidos` : ''}, ${errors} errores`,
           );
           loadAllData();
         }
@@ -363,7 +367,7 @@ export function AutoPostingView() {
           <h3 className="text-2xl font-bold text-[#333333] dark:text-[#E0E0E0] mt-1">
             {stats.totalPostedEntries.toLocaleString()}
           </h3>
-          <div className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
             <span>
               <p className="text-xs uppercase font-medium text-gray-500 dark:text-gray-400">
                 {formatMoneyVES(stats.totalPostedVes)}
@@ -382,6 +386,11 @@ export function AutoPostingView() {
               </p>
             </span>
           </div>
+          {Number(stats.totalDraftEntries || 0) > 0 && (
+            <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400 mt-1">
+              {stats.totalDraftEntries} asiento(s) en borrador por aprobar
+            </p>
+          )}
         </Card>
 
         <Card className="p-4 border-l-4 border-l-[#28A745] dark:border-l-[#4ADE80] rounded-lg shadow-sm border border-gray-200 dark:border-gray-800">
@@ -620,6 +629,11 @@ export function AutoPostingView() {
               Escanea y genera asientos contables para operaciones históricas
               que no tengan registro en el Libro Diario.
             </p>
+            {Number(stats.lockedPendingCount || 0) > 0 && (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">
+                Nota: {stats.lockedPendingCount} documento(s) histórico(s) pertenecen a períodos fiscales bloqueados/cerrados y no se contabilizarán salvo reapertura en Cierre Fiscal.
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-2">

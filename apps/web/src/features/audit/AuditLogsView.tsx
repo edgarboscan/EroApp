@@ -96,15 +96,25 @@ export const AuditLogsView: React.FC = () => {
     switch (module) {
       case 'sales':
       case 'pos':
+      case 'restaurant':
+      case 'customers':
+      case 'receivables':
         return 'success';
       case 'purchases':
+      case 'suppliers':
       case 'payables':
+      case 'taxes':
         return 'warning';
       case 'config':
       case 'audit':
+      case 'auth':
+      case 'licenses':
         return 'danger';
       case 'inventory':
+      case 'production':
+      case 'pricing':
       case 'treasury':
+      case 'accounting':
         return 'info';
       default:
         return 'neutral';
@@ -217,12 +227,23 @@ export const AuditLogsView: React.FC = () => {
               className="w-full h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 text-xs text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-[#007BFF] dark:focus-visible:ring-[#3D91FF]"
             >
               <option value="">Todos los Módulos</option>
+              <option value="auth">Autenticación & Sesiones</option>
               <option value="sales">Ventas & Cotizaciones</option>
-              <option value="purchases">Compras & Abastecimiento</option>
               <option value="pos">Punto de Venta (POS)</option>
+              <option value="restaurant">Restaurante & Comandas</option>
+              <option value="customers">Clientes</option>
+              <option value="receivables">Cuentas por Cobrar (CxC)</option>
+              <option value="purchases">Compras & Abastecimiento</option>
+              <option value="suppliers">Proveedores</option>
+              <option value="payables">Cuentas por Pagar (CxP)</option>
               <option value="inventory">Inventario & Kardex</option>
+              <option value="production">Producción & Recetas</option>
+              <option value="pricing">Precios & Tarifas</option>
               <option value="treasury">Tesorería & Bancos</option>
-              <option value="config">Configuración & Reglas</option>
+              <option value="taxes">Tributos SENIAT</option>
+              <option value="accounting">Contabilidad</option>
+              <option value="config">Configuración & Usuarios</option>
+              <option value="licenses">Licenciamiento</option>
             </SearchableSelect>
           </div>
 

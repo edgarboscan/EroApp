@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { STANDARD_ISLR_CONCEPTS } from "@ero/shared";
 import { formatMoneyUSD } from "../../utils/formatters";
 import {
+  Boxes,
   Truck,
   Search,
   Plus,
@@ -42,8 +43,8 @@ import {
   Copy,
   Check,
 } from "lucide-react";
-import { SearchableSelect } from '../../components/ui/SearchableSelect';
-import { SupplierExpenseInvoiceModal } from '../payables/SupplierExpenseInvoiceModal';
+import { SearchableSelect } from "../../components/ui/SearchableSelect";
+import { SupplierExpenseInvoiceModal } from "../payables/SupplierExpenseInvoiceModal";
 
 interface Supplier {
   id: string;
@@ -95,6 +96,11 @@ interface SupplierProduct {
   deliveryLeadTimeDays: number;
   isPreferred: boolean;
   notes?: string | null;
+  isLinked?: boolean;
+  totalPurchasedQty?: number;
+  purchaseCount?: number;
+  lastPurchasedCostUsd?: number;
+  lastPurchasedAt?: string | null;
 }
 
 interface HistoryItem {
@@ -119,27 +125,27 @@ interface CatalogProduct {
 }
 
 export const VENEZUELAN_BANKS = [
-  { code: '0102', name: 'Banco de Venezuela S.A.C.A.' },
-  { code: '0134', name: 'Banesco Banco Universal' },
-  { code: '0105', name: 'Banco Mercantil C.A.' },
-  { code: '0108', name: 'BBVA Banco Provincial' },
-  { code: '0172', name: 'Bancamiga Banco Universal' },
-  { code: '0191', name: 'Banco Nacional de Crédito (BNC)' },
-  { code: '0114', name: 'Bancaribe C.A.' },
-  { code: '0115', name: 'Banco Exterior C.A.' },
-  { code: '0171', name: 'Banco Activo Banco Universal' },
-  { code: '0166', name: 'Banco Agrícola de Venezuela' },
-  { code: '0175', name: 'Banco Bicentenario del Pueblo' },
-  { code: '0128', name: 'Banco Caroní C.A.' },
-  { code: '0163', name: 'Banco del Tesoro' },
-  { code: '0174', name: 'Banplus Banco Universal' },
-  { code: '0151', name: 'BFC Banco Fondo Común' },
-  { code: '0156', name: '100% Banco' },
-  { code: '0138', name: 'Banco Plaza' },
-  { code: '0137', name: 'Banco Sofitasa' },
-  { code: '0169', name: 'Mi Banco' },
-  { code: '0177', name: 'BANFANB' },
-  { code: 'OTHER', name: 'Otro Banco / Internacional' },
+  { code: "0102", name: "Banco de Venezuela S.A.C.A." },
+  { code: "0134", name: "Banesco Banco Universal" },
+  { code: "0105", name: "Banco Mercantil C.A." },
+  { code: "0108", name: "BBVA Banco Provincial" },
+  { code: "0172", name: "Bancamiga Banco Universal" },
+  { code: "0191", name: "Banco Nacional de Crédito (BNC)" },
+  { code: "0114", name: "Bancaribe C.A." },
+  { code: "0115", name: "Banco Exterior C.A." },
+  { code: "0171", name: "Banco Activo Banco Universal" },
+  { code: "0166", name: "Banco Agrícola de Venezuela" },
+  { code: "0175", name: "Banco Bicentenario del Pueblo" },
+  { code: "0128", name: "Banco Caroní C.A." },
+  { code: "0163", name: "Banco del Tesoro" },
+  { code: "0174", name: "Banplus Banco Universal" },
+  { code: "0151", name: "BFC Banco Fondo Común" },
+  { code: "0156", name: "100% Banco" },
+  { code: "0138", name: "Banco Plaza" },
+  { code: "0137", name: "Banco Sofitasa" },
+  { code: "0169", name: "Mi Banco" },
+  { code: "0177", name: "BANFANB" },
+  { code: "OTHER", name: "Otro Banco / Internacional" },
 ];
 
 export const SuppliersView: React.FC = () => {
@@ -150,15 +156,25 @@ export const SuppliersView: React.FC = () => {
 
   // Filters & View Mode
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
-  const [debtFilter, setDebtFilter] = useState<"all" | "with_debt" | "solvent">("all");
-  const [creditFilter, setCreditFilter] = useState<"all" | "credit" | "cash">("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "inactive"
+  >("all");
+  const [debtFilter, setDebtFilter] = useState<"all" | "with_debt" | "solvent">(
+    "all",
+  );
+  const [creditFilter, setCreditFilter] = useState<"all" | "credit" | "cash">(
+    "all",
+  );
   const [viewMode, setViewMode] = useState<"detailed" | "summary">("detailed");
 
   // Supplier Form Modal (Create / Edit)
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
-  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
-  const [formActiveTab, setFormActiveTab] = useState<"fiscal" | "banking">("fiscal");
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(
+    null,
+  );
+  const [formActiveTab, setFormActiveTab] = useState<"fiscal" | "banking">(
+    "fiscal",
+  );
   const [formData, setFormData] = useState({
     rif: "",
     name: "",
@@ -187,7 +203,8 @@ export const SuppliersView: React.FC = () => {
   });
 
   // Modal Ficha Bancaria Rápida
-  const [selectedSupplierForBankInfo, setSelectedSupplierForBankInfo] = useState<Supplier | null>(null);
+  const [selectedSupplierForBankInfo, setSelectedSupplierForBankInfo] =
+    useState<Supplier | null>(null);
   const [isBankModalOpen, setIsBankModalOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -209,14 +226,17 @@ export const SuppliersView: React.FC = () => {
   } | null>(null);
 
   const handleLookupRif = async (targetRif?: string) => {
-    const queryRif = (targetRif || formData.rif || '').trim();
+    const queryRif = (targetRif || formData.rif || "").trim();
     if (!queryRif || queryRif.length < 3) return;
 
     setIsLookingUpRif(true);
     try {
-      const res = await fetch(`/api/suppliers/lookup-rif/${encodeURIComponent(queryRif)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch(
+        `/api/suppliers/lookup-rif/${encodeURIComponent(queryRif)}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
@@ -230,15 +250,23 @@ export const SuppliersView: React.FC = () => {
             contactName: d.supplier?.contactName || prev.contactName,
             phone: d.supplier?.phone || prev.phone,
             email: d.supplier?.email || prev.email,
-            isPersonNatural: d.supplier?.isPersonNatural ?? d.isPersonNatural ?? prev.isPersonNatural,
-            isResident: d.supplier?.isResident ?? d.isResident ?? prev.isResident,
-            islrConceptCode: d.supplier?.islrConceptCode || prev.islrConceptCode,
+            isPersonNatural:
+              d.supplier?.isPersonNatural ??
+              d.isPersonNatural ??
+              prev.isPersonNatural,
+            isResident:
+              d.supplier?.isResident ?? d.isResident ?? prev.isResident,
+            islrConceptCode:
+              d.supplier?.islrConceptCode || prev.islrConceptCode,
           }));
 
-          let sourceLabel = 'Algoritmo SENIAT (Módulo 11)';
-          if (d.source === 'existing_supplier') sourceLabel = 'Registro previo de proveedor';
-          else if (d.source === 'existing_customer') sourceLabel = 'Directorio de clientes (cruce fiscal)';
-          else if (d.source === 'external_api') sourceLabel = 'API SENIAT Externa';
+          let sourceLabel = "Algoritmo SENIAT (Módulo 11)";
+          if (d.source === "existing_supplier")
+            sourceLabel = "Registro previo de proveedor";
+          else if (d.source === "existing_customer")
+            sourceLabel = "Directorio de clientes (cruce fiscal)";
+          else if (d.source === "external_api")
+            sourceLabel = "API SENIAT Externa";
 
           setRifDiagnostic({
             isValidChecksum: d.isValidChecksum,
@@ -252,12 +280,14 @@ export const SuppliersView: React.FC = () => {
           });
 
           if (d.foundInDatabase) {
-            toast.success(`Datos fiscales autocompletados desde ${sourceLabel}`);
+            toast.success(
+              `Datos fiscales autocompletados desde ${sourceLabel}`,
+            );
           }
         }
       }
     } catch (err: any) {
-      console.warn('Error en lookup RIF:', err);
+      console.warn("Error en lookup RIF:", err);
     } finally {
       setIsLookingUpRif(false);
     }
@@ -265,8 +295,11 @@ export const SuppliersView: React.FC = () => {
 
   // Supplier Products Modal
   const [isProductsModalOpen, setIsProductsModalOpen] = useState(false);
-  const [selectedSupplierForProducts, setSelectedSupplierForProducts] = useState<Supplier | null>(null);
-  const [supplierProducts, setSupplierProducts] = useState<SupplierProduct[]>([]);
+  const [selectedSupplierForProducts, setSelectedSupplierForProducts] =
+    useState<Supplier | null>(null);
+  const [supplierProducts, setSupplierProducts] = useState<SupplierProduct[]>(
+    [],
+  );
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([]);
   const [catalogSearch, setCatalogSearch] = useState("");
@@ -280,14 +313,19 @@ export const SuppliersView: React.FC = () => {
 
   // Supplier History Modal
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
-  const [selectedSupplierForHistory, setSelectedSupplierForHistory] = useState<Supplier | null>(null);
+  const [selectedSupplierForHistory, setSelectedSupplierForHistory] =
+    useState<Supplier | null>(null);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyTypeFilter, setHistoryTypeFilter] = useState<string>("ALL");
 
   const canCreate = hasPermission("suppliers", "create");
-  const canRegisterInvoice = hasPermission("payables", "create") || hasPermission("purchases", "create");
-  const [invoiceModalState, setInvoiceModalState] = useState<{ isOpen: boolean; supplierId?: string }>({ isOpen: false });
+  const canRegisterInvoice =
+    hasPermission("payables", "create") || hasPermission("purchases", "create");
+  const [invoiceModalState, setInvoiceModalState] = useState<{
+    isOpen: boolean;
+    supplierId?: string;
+  }>({ isOpen: false });
   const canUpdate = hasPermission("suppliers", "update");
 
   // Fetch Suppliers with active filters
@@ -400,7 +438,9 @@ export const SuppliersView: React.FC = () => {
     }
 
     try {
-      const url = editingSupplierId ? `/api/suppliers/${editingSupplierId}` : "/api/suppliers";
+      const url = editingSupplierId
+        ? `/api/suppliers/${editingSupplierId}`
+        : "/api/suppliers";
       const method = editingSupplierId ? "PUT" : "POST";
 
       const res = await fetch(url, {
@@ -416,7 +456,7 @@ export const SuppliersView: React.FC = () => {
         toast.success(
           editingSupplierId
             ? "Proveedor actualizado correctamente"
-            : "Proveedor registrado correctamente"
+            : "Proveedor registrado correctamente",
         );
         setIsFormModalOpen(false);
         fetchSuppliers();
@@ -493,14 +533,17 @@ export const SuppliersView: React.FC = () => {
         notes: productNotesInput.trim() || undefined,
       };
 
-      const res = await fetch(`/api/suppliers/${selectedSupplierForProducts.id}/products`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+      const res = await fetch(
+        `/api/suppliers/${selectedSupplierForProducts.id}/products`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
         },
-        body: JSON.stringify(payload),
-      });
+      );
 
       if (res.ok) {
         const json = await res.json();
@@ -527,13 +570,18 @@ export const SuppliersView: React.FC = () => {
   const handleRemoveSupplierProduct = async (productId: string) => {
     if (!selectedSupplierForProducts) return;
     try {
-      const res = await fetch(`/api/suppliers/${selectedSupplierForProducts.id}/products/${productId}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch(
+        `/api/suppliers/${selectedSupplierForProducts.id}/products/${productId}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
       if (res.ok) {
         toast.success("Producto desvinculado");
-        setSupplierProducts((prev) => prev.filter((p) => p.productId !== productId));
+        setSupplierProducts((prev) =>
+          prev.filter((p) => p.productId !== productId),
+        );
         fetchSuppliers();
       } else {
         toast.error("Error al desvincular producto");
@@ -572,7 +620,11 @@ export const SuppliersView: React.FC = () => {
     if (!catalogSearch.trim()) return catalogProducts.slice(0, 50);
     const q = catalogSearch.toLowerCase();
     return catalogProducts
-      .filter((p) => p.name.toLowerCase().includes(q) || (p.sku && p.sku.toLowerCase().includes(q)))
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.sku && p.sku.toLowerCase().includes(q)),
+      )
       .slice(0, 50);
   }, [catalogProducts, catalogSearch]);
 
@@ -597,7 +649,8 @@ export const SuppliersView: React.FC = () => {
             Directorio de Proveedores
           </h1>
           <p className="text-sm text-neutral-500">
-            Administración de acreedores comerciales, catálogo de productos por proveedor y cuentas por pagar
+            Administración de acreedores comerciales, catálogo de productos por
+            proveedor y cuentas por pagar
           </p>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -657,7 +710,9 @@ export const SuppliersView: React.FC = () => {
               <p className="text-2xl font-bold text-neutral-800 dark:text-neutral-100 mt-1">
                 {suppliers.length}
               </p>
-              <span className="text-xs text-neutral-500">{activeSuppliersCount} activos</span>
+              <span className="text-xs text-neutral-500">
+                {activeSuppliersCount} activos
+              </span>
             </div>
             <div className="p-2 bg-[#007BFF]/10 text-[#007BFF] dark:bg-[#3D91FF]/15 dark:text-[#3D91FF] rounded-lg">
               <Building2 className="w-5 h-5" />
@@ -693,7 +748,9 @@ export const SuppliersView: React.FC = () => {
               <p className="text-2xl font-bold text-red-600 dark:text-red-400 mt-1">
                 {formatMoneyUSD(totalBalance)}
               </p>
-              <span className="text-xs text-neutral-500">Saldo pendiente de pago</span>
+              <span className="text-xs text-neutral-500">
+                Saldo pendiente de pago
+              </span>
             </div>
             <div className="p-2 bg-red-50 dark:bg-red-950/40 rounded-lg text-red-600 dark:text-red-400">
               <DollarSign className="w-5 h-5" />
@@ -710,13 +767,17 @@ export const SuppliersView: React.FC = () => {
               <p className="text-2xl font-bold text-[#17A2B8] dark:text-[#38C9DD] mt-1 font-mono">
                 {suppliers.length > 0
                   ? Math.round(
-                      suppliers.reduce((a, b) => a + (b.paymentTermsDays || 0), 0) /
-                        suppliers.length
+                      suppliers.reduce(
+                        (a, b) => a + (b.paymentTermsDays || 0),
+                        0,
+                      ) / suppliers.length,
                     )
                   : 0}{" "}
                 días
               </p>
-              <span className="text-xs text-neutral-500">Término de pago comercial</span>
+              <span className="text-xs text-neutral-500">
+                Término de pago comercial
+              </span>
             </div>
             <div className="p-2 bg-[#17A2B8]/10 text-[#17A2B8] dark:bg-[#38C9DD]/15 dark:text-[#38C9DD] rounded-lg">
               <Clock className="w-5 h-5" />
@@ -814,7 +875,10 @@ export const SuppliersView: React.FC = () => {
           {loading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {Array.from({ length: 6 }).map((_, i) => (
-                <Card key={i} className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800 animate-pulse">
+                <Card
+                  key={i}
+                  className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800 animate-pulse"
+                >
                   <div className="h-5 bg-neutral-200 dark:bg-neutral-700 rounded w-48 mb-2" />
                   <div className="h-3 bg-neutral-100 dark:bg-neutral-800 rounded w-24 mb-4" />
                   <div className="space-y-2">
@@ -885,7 +949,12 @@ export const SuppliersView: React.FC = () => {
                     </div>
 
                     {/* Banking Details Preview */}
-                    {Boolean(sup.bankName || sup.accountNumber || sup.pagoMovilPhone || sup.zelleEmail) && (
+                    {Boolean(
+                      sup.bankName ||
+                      sup.accountNumber ||
+                      sup.pagoMovilPhone ||
+                      sup.zelleEmail,
+                    ) && (
                       <div className="mt-2.5 p-2 rounded-lg bg-sky-50/70 dark:bg-sky-950/20 border border-sky-100 dark:border-sky-900/40 text-[11px]">
                         <div className="flex items-center justify-between mb-1">
                           <span className="font-semibold text-sky-800 dark:text-sky-300 flex items-center gap-1 text-[11px]">
@@ -904,27 +973,36 @@ export const SuppliersView: React.FC = () => {
                           </button>
                         </div>
                         {sup.accountNumber && (
-                          <div className="font-mono text-neutral-700 dark:text-neutral-300 truncate" title={`${sup.bankName || 'Banco'}: ${sup.accountNumber}`}>
-                            {sup.bankName ? `${sup.bankName}: ` : ''}{sup.accountNumber}
+                          <div
+                            className="font-mono text-neutral-700 dark:text-neutral-300 truncate"
+                            title={`${sup.bankName || "Banco"}: ${sup.accountNumber}`}
+                          >
+                            {sup.bankName ? `${sup.bankName}: ` : ""}
+                            {sup.accountNumber}
                           </div>
                         )}
                         {sup.pagoMovilPhone && !sup.accountNumber && (
                           <div className="text-neutral-700 dark:text-neutral-300 truncate">
-                            Pago Móvil: {sup.pagoMovilPhone} ({sup.pagoMovilBank || 'Banco'})
+                            Pago Móvil: {sup.pagoMovilPhone} (
+                            {sup.pagoMovilBank || "Banco"})
                           </div>
                         )}
-                        {sup.zelleEmail && !sup.accountNumber && !sup.pagoMovilPhone && (
-                          <div className="text-neutral-700 dark:text-neutral-300 truncate">
-                            Zelle: {sup.zelleEmail}
-                          </div>
-                        )}
+                        {sup.zelleEmail &&
+                          !sup.accountNumber &&
+                          !sup.pagoMovilPhone && (
+                            <div className="text-neutral-700 dark:text-neutral-300 truncate">
+                              Zelle: {sup.zelleEmail}
+                            </div>
+                          )}
                       </div>
                     )}
 
                     {/* Financial & Catalog Stats */}
                     <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-neutral-800 grid grid-cols-2 gap-2 text-xs">
                       <div>
-                        <span className="text-neutral-500 block">Saldo CxP:</span>
+                        <span className="text-neutral-500 block">
+                          Saldo CxP:
+                        </span>
                         {sup.currentBalance > 0 ? (
                           <span className="font-bold text-red-600 font-mono">
                             {formatMoneyUSD(sup.currentBalance)}
@@ -936,13 +1014,19 @@ export const SuppliersView: React.FC = () => {
                         )}
                       </div>
                       <div>
-                        <span className="text-neutral-500 block">Término de Pago:</span>
+                        <span className="text-neutral-500 block">
+                          Término de Pago:
+                        </span>
                         <span className="font-medium text-neutral-700 dark:text-neutral-300">
-                          {sup.paymentTermsDays > 0 ? `${sup.paymentTermsDays} días` : "Contado"}
+                          {sup.paymentTermsDays > 0
+                            ? `${sup.paymentTermsDays} días`
+                            : "Contado"}
                         </span>
                       </div>
                       <div>
-                        <span className="text-neutral-500 block">Productos:</span>
+                        <span className="text-neutral-500 block">
+                          Productos:
+                        </span>
                         <span className="font-semibold text-sky-600 dark:text-sky-400">
                           {sup.productsCount ?? 0} registrados
                         </span>
@@ -1010,7 +1094,9 @@ export const SuppliersView: React.FC = () => {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => navigate(`/suppliers/${sup.id}/statement`)}
+                        onClick={() =>
+                          navigate(`/suppliers/${sup.id}/statement`)
+                        }
                         className="h-7 text-xs px-2 rounded-lg text-neutral-700 dark:text-neutral-300"
                         title="Estado de Cuenta"
                       >
@@ -1020,7 +1106,12 @@ export const SuppliersView: React.FC = () => {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => setInvoiceModalState({ isOpen: true, supplierId: sup.id })}
+                          onClick={() =>
+                            setInvoiceModalState({
+                              isOpen: true,
+                              supplierId: sup.id,
+                            })
+                          }
                           className="h-7 text-xs px-2 rounded-lg text-sky-600 dark:text-sky-400"
                           title="Cargar Factura (Servicio / Mobiliario / Equipo)"
                         >
@@ -1082,13 +1173,17 @@ export const SuppliersView: React.FC = () => {
                   ))
                 ) : suppliers.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="text-center py-12 text-neutral-400">
+                    <td
+                      colSpan={7}
+                      className="text-center py-12 text-neutral-400"
+                    >
                       <Truck className="w-8 h-8 mx-auto mb-2 opacity-50" />
                       <p className="font-medium text-neutral-600 dark:text-neutral-400">
                         No se encontraron proveedores
                       </p>
                       <p className="text-xs text-neutral-500 mt-1">
-                        Intenta con otro término de búsqueda o ajusta los filtros.
+                        Intenta con otro término de búsqueda o ajusta los
+                        filtros.
                       </p>
                     </td>
                   </tr>
@@ -1126,7 +1221,9 @@ export const SuppliersView: React.FC = () => {
                         {sup.email && (
                           <div className="flex items-center gap-1 text-neutral-500 mt-0.5">
                             <Mail className="w-3.5 h-3.5 text-neutral-400" />
-                            <span className="truncate max-w-[180px]">{sup.email}</span>
+                            <span className="truncate max-w-[180px]">
+                              {sup.email}
+                            </span>
                           </div>
                         )}
                       </td>
@@ -1135,7 +1232,9 @@ export const SuppliersView: React.FC = () => {
                           <Badge variant="neutral">
                             {sup.isPersonNatural ? "Natural" : "Jurídica"}
                           </Badge>
-                          <Badge variant={sup.isResident ? "success" : "warning"}>
+                          <Badge
+                            variant={sup.isResident ? "success" : "warning"}
+                          >
                             {sup.isResident ? "Domiciliado" : "No Dom."}
                           </Badge>
                           <Badge variant={sup.isActive ? "success" : "neutral"}>
@@ -1145,7 +1244,9 @@ export const SuppliersView: React.FC = () => {
                       </td>
                       <td className="py-3 px-4 text-center">
                         <div className="font-medium text-neutral-800 dark:text-neutral-200 text-xs">
-                          {sup.paymentTermsDays > 0 ? `${sup.paymentTermsDays} días` : "Contado"}
+                          {sup.paymentTermsDays > 0
+                            ? `${sup.paymentTermsDays} días`
+                            : "Contado"}
                         </div>
                         {sup.creditLimit > 0 && (
                           <div className="text-[11px] text-neutral-500">
@@ -1223,7 +1324,9 @@ export const SuppliersView: React.FC = () => {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => navigate(`/suppliers/${sup.id}/statement`)}
+                            onClick={() =>
+                              navigate(`/suppliers/${sup.id}/statement`)
+                            }
                             className="h-8 text-xs px-2 rounded-lg text-neutral-700 dark:text-neutral-300"
                             title="Estado de Cuenta"
                           >
@@ -1233,7 +1336,12 @@ export const SuppliersView: React.FC = () => {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => setInvoiceModalState({ isOpen: true, supplierId: sup.id })}
+                              onClick={() =>
+                                setInvoiceModalState({
+                                  isOpen: true,
+                                  supplierId: sup.id,
+                                })
+                              }
                               className="h-8 text-xs px-2 rounded-lg text-sky-600 dark:text-sky-400"
                               title="Cargar Factura (Servicio / Mobiliario / Equipo)"
                             >
@@ -1255,7 +1363,9 @@ export const SuppliersView: React.FC = () => {
       <Modal
         isOpen={isFormModalOpen}
         onClose={() => setIsFormModalOpen(false)}
-        title={editingSupplierId ? "Editar Proveedor" : "Registrar Nuevo Proveedor"}
+        title={
+          editingSupplierId ? "Editar Proveedor" : "Registrar Nuevo Proveedor"
+        }
         subtitle="Gestión de compras, datos fiscales SENIAT y condiciones comerciales"
         size="2xl"
         footer={
@@ -1269,7 +1379,12 @@ export const SuppliersView: React.FC = () => {
             >
               Cancelar
             </Button>
-            <Button size="sm" type="submit" form="supplierForm" className="rounded-lg bg-sky-600 hover:bg-sky-700 text-white">
+            <Button
+              size="sm"
+              type="submit"
+              form="supplierForm"
+              className="rounded-lg bg-sky-600 hover:bg-sky-700 text-white"
+            >
               {editingSupplierId ? "Actualizar Proveedor" : "Guardar Proveedor"}
             </Button>
           </div>
@@ -1305,7 +1420,11 @@ export const SuppliersView: React.FC = () => {
             >
               <Landmark className="w-3.5 h-3.5" />
               <span>Información Bancaria para Pagos</span>
-              {Boolean(formData.accountNumber || formData.pagoMovilPhone || formData.zelleEmail) && (
+              {Boolean(
+                formData.accountNumber ||
+                formData.pagoMovilPhone ||
+                formData.zelleEmail,
+              ) && (
                 <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
               )}
             </button>
@@ -1337,11 +1456,13 @@ export const SuppliersView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        const clean = formData.rif.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+                        const clean = formData.rif
+                          .replace(/[^A-Za-z0-9]/g, "")
+                          .toUpperCase();
                         window.open(
                           `https://contribuyente.seniat.gob.ve/BuscaRif/BuscaRif.jsp?p_rif=${clean}`,
                           "_blank",
-                          "width=780,height=580,scrollbars=yes"
+                          "width=780,height=580,scrollbars=yes",
                         );
                       }}
                       disabled={!formData.rif.trim()}
@@ -1373,7 +1494,12 @@ export const SuppliersView: React.FC = () => {
                   <Input
                     placeholder="Nombre Comercial (ej. Distribuidora Polar C.A.)"
                     value={formData.commercialName}
-                    onChange={(e) => setFormData({ ...formData, commercialName: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        commercialName: e.target.value,
+                      })
+                    }
                   />
                 </div>
 
@@ -1405,7 +1531,7 @@ export const SuppliersView: React.FC = () => {
                           window.open(
                             rifDiagnostic.seniatPortalUrl,
                             "_blank",
-                            "width=780,height=580,scrollbars=yes"
+                            "width=780,height=580,scrollbars=yes",
                           )
                         }
                         className="shrink-0 text-[10px] font-semibold underline hover:no-underline cursor-pointer"
@@ -1421,7 +1547,9 @@ export const SuppliersView: React.FC = () => {
                 label="Razón Social Completa *"
                 placeholder="Razón social registrada ante el SENIAT"
                 value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, name: e.target.value })
+                }
                 required
               />
 
@@ -1430,20 +1558,26 @@ export const SuppliersView: React.FC = () => {
                   label="Persona de Contacto"
                   placeholder="Nombre del asesor o vendedor"
                   value={formData.contactName}
-                  onChange={(e) => setFormData({ ...formData, contactName: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, contactName: e.target.value })
+                  }
                 />
                 <Input
                   label="Teléfono de Contacto"
                   placeholder="+58 412 1234567"
                   value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, phone: e.target.value })
+                  }
                 />
                 <Input
                   label="Correo Electrónico"
                   type="email"
                   placeholder="ventas@proveedor.com"
                   value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, email: e.target.value })
+                  }
                 />
               </div>
 
@@ -1451,7 +1585,9 @@ export const SuppliersView: React.FC = () => {
                 label="Dirección Fiscal"
                 placeholder="Dirección fiscal completa, ciudad, estado"
                 value={formData.fiscalAddress}
-                onChange={(e) => setFormData({ ...formData, fiscalAddress: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, fiscalAddress: e.target.value })
+                }
               />
 
               {/* Tax Conditions & Active Status */}
@@ -1461,7 +1597,10 @@ export const SuppliersView: React.FC = () => {
                     type="checkbox"
                     checked={formData.isPersonNatural}
                     onChange={(e) =>
-                      setFormData({ ...formData, isPersonNatural: e.target.checked })
+                      setFormData({
+                        ...formData,
+                        isPersonNatural: e.target.checked,
+                      })
                     }
                     className="w-4 h-4 text-sky-600 rounded accent-sky-600"
                   />
@@ -1500,7 +1639,10 @@ export const SuppliersView: React.FC = () => {
                   step="0.01"
                   value={formData.creditLimit}
                   onChange={(e) =>
-                    setFormData({ ...formData, creditLimit: Number(e.target.value) })
+                    setFormData({
+                      ...formData,
+                      creditLimit: Number(e.target.value),
+                    })
                   }
                 />
                 <Input
@@ -1509,7 +1651,10 @@ export const SuppliersView: React.FC = () => {
                   min="0"
                   value={formData.paymentTermsDays}
                   onChange={(e) =>
-                    setFormData({ ...formData, paymentTermsDays: Number(e.target.value) })
+                    setFormData({
+                      ...formData,
+                      paymentTermsDays: Number(e.target.value),
+                    })
                   }
                 />
                 <div>
@@ -1519,18 +1664,24 @@ export const SuppliersView: React.FC = () => {
                   <SearchableSelect
                     value={formData.islrConceptCode}
                     onChange={(e) =>
-                      setFormData({ ...formData, islrConceptCode: e.target.value })
+                      setFormData({
+                        ...formData,
+                        islrConceptCode: e.target.value,
+                      })
                     }
                     className="w-full py-2 px-3 text-xs border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 rounded-lg text-neutral-900 dark:text-neutral-100"
                     searchPlaceholder="Buscar concepto ISLR..."
                   >
                     {STANDARD_ISLR_CONCEPTS.map((c) => (
                       <option key={c.code} value={c.code}>
-                        {c.code} - {c.name} (PJD: {c.defaultRatePJD}% / PNR: {c.defaultRatePNR}%)
+                        {c.code} - {c.name} (PJD: {c.defaultRatePJD}% / PNR:{" "}
+                        {c.defaultRatePNR}%)
                       </option>
                     ))}
                     {formData.islrConceptCode &&
-                      !STANDARD_ISLR_CONCEPTS.some((c) => c.code === formData.islrConceptCode) && (
+                      !STANDARD_ISLR_CONCEPTS.some(
+                        (c) => c.code === formData.islrConceptCode,
+                      ) && (
                         <option value={formData.islrConceptCode}>
                           {formData.islrConceptCode} (Personalizado)
                         </option>
@@ -1548,7 +1699,9 @@ export const SuppliersView: React.FC = () => {
                     <CreditCard className="w-4 h-4 text-sky-600" />
                     <span>Transferencia Bancaria (VES / USD)</span>
                   </div>
-                  <span className="text-[11px] text-neutral-500">Cuenta de recepción</span>
+                  <span className="text-[11px] text-neutral-500">
+                    Cuenta de recepción
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1558,13 +1711,16 @@ export const SuppliersView: React.FC = () => {
                     </label>
                     <SearchableSelect
                       value={formData.bankName}
-                      onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({ ...formData, bankName: e.target.value })
+                      }
                       className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
                     >
                       <option value="">-- Seleccionar Banco --</option>
                       {VENEZUELAN_BANKS.map((b) => (
                         <option key={b.code} value={b.name}>
-                          {b.code !== 'OTHER' ? `${b.code} - ` : ''}{b.name}
+                          {b.code !== "OTHER" ? `${b.code} - ` : ""}
+                          {b.name}
                         </option>
                       ))}
                     </SearchableSelect>
@@ -1576,13 +1732,22 @@ export const SuppliersView: React.FC = () => {
                     </label>
                     <SearchableSelect
                       value={formData.accountType}
-                      onChange={(e) => setFormData({ ...formData, accountType: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          accountType: e.target.value,
+                        })
+                      }
                       className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
                     >
                       <option value="CURRENT">Cuenta Corriente</option>
                       <option value="SAVINGS">Cuenta de Ahorros</option>
-                      <option value="CUSTODY_USD">Custodia Moneda Extranjera (USD)</option>
-                      <option value="INTERNATIONAL">Cuenta Internacional (SWIFT / ABA)</option>
+                      <option value="CUSTODY_USD">
+                        Custodia Moneda Extranjera (USD)
+                      </option>
+                      <option value="INTERNATIONAL">
+                        Cuenta Internacional (SWIFT / ABA)
+                      </option>
                     </SearchableSelect>
                   </div>
                 </div>
@@ -1593,31 +1758,42 @@ export const SuppliersView: React.FC = () => {
                       Número de Cuenta (20 Dígitos)
                     </label>
                     <span className="text-[10px] font-mono text-neutral-400">
-                      {formData.accountNumber.replace(/\D/g, '').length} / 20 dígitos
+                      {formData.accountNumber.replace(/\D/g, "").length} / 20
+                      dígitos
                     </span>
                   </div>
                   <Input
                     placeholder="Ej. 01340001234567890123"
                     value={formData.accountNumber}
                     onChange={(e) => {
-                      const val = e.target.value.replace(/[^0-9]/g, '').slice(0, 20);
+                      const val = e.target.value
+                        .replace(/[^0-9]/g, "")
+                        .slice(0, 20);
                       let newBank = formData.bankName;
                       if (val.length >= 4) {
                         const code = val.slice(0, 4);
-                        const matched = VENEZUELAN_BANKS.find((b) => b.code === code);
+                        const matched = VENEZUELAN_BANKS.find(
+                          (b) => b.code === code,
+                        );
                         if (matched && !formData.bankName) {
                           newBank = matched.name;
                         }
                       }
-                      setFormData({ ...formData, accountNumber: val, bankName: newBank });
+                      setFormData({
+                        ...formData,
+                        accountNumber: val,
+                        bankName: newBank,
+                      });
                     }}
                     className="font-mono"
                   />
-                  {formData.accountNumber.length > 0 && formData.accountNumber.length !== 20 && (
-                    <span className="text-[10px] text-amber-600 dark:text-amber-400 mt-1 block">
-                      Atención: El estándar bancario venezolano consta de 20 dígitos numéricos.
-                    </span>
-                  )}
+                  {formData.accountNumber.length > 0 &&
+                    formData.accountNumber.length !== 20 && (
+                      <span className="text-[10px] text-amber-600 dark:text-amber-400 mt-1 block">
+                        Atención: El estándar bancario venezolano consta de 20
+                        dígitos numéricos.
+                      </span>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1629,7 +1805,12 @@ export const SuppliersView: React.FC = () => {
                       {formData.name.trim() && (
                         <button
                           type="button"
-                          onClick={() => setFormData((p) => ({ ...p, accountHolderName: p.name }))}
+                          onClick={() =>
+                            setFormData((p) => ({
+                              ...p,
+                              accountHolderName: p.name,
+                            }))
+                          }
                           className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
                         >
                           Usar Razón Social
@@ -1639,7 +1820,12 @@ export const SuppliersView: React.FC = () => {
                     <Input
                       placeholder="Nombre o Razón Social del titular"
                       value={formData.accountHolderName}
-                      onChange={(e) => setFormData({ ...formData, accountHolderName: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          accountHolderName: e.target.value,
+                        })
+                      }
                     />
                   </div>
 
@@ -1651,7 +1837,12 @@ export const SuppliersView: React.FC = () => {
                       {formData.rif.trim() && (
                         <button
                           type="button"
-                          onClick={() => setFormData((p) => ({ ...p, accountHolderId: p.rif }))}
+                          onClick={() =>
+                            setFormData((p) => ({
+                              ...p,
+                              accountHolderId: p.rif,
+                            }))
+                          }
                           className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
                         >
                           Usar RIF
@@ -1661,7 +1852,12 @@ export const SuppliersView: React.FC = () => {
                     <Input
                       placeholder="Ej. J-12345678-9 o V-12345678"
                       value={formData.accountHolderId}
-                      onChange={(e) => setFormData({ ...formData, accountHolderId: e.target.value.toUpperCase() })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          accountHolderId: e.target.value.toUpperCase(),
+                        })
+                      }
                     />
                   </div>
                 </div>
@@ -1674,7 +1870,9 @@ export const SuppliersView: React.FC = () => {
                     <Smartphone className="w-4 h-4 text-emerald-600" />
                     <span>Pago Móvil Interbancario</span>
                   </div>
-                  <span className="text-[11px] text-neutral-500">Pagos al instante en VES</span>
+                  <span className="text-[11px] text-neutral-500">
+                    Pagos al instante en VES
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1684,15 +1882,22 @@ export const SuppliersView: React.FC = () => {
                     </label>
                     <SearchableSelect
                       value={formData.pagoMovilBank}
-                      onChange={(e) => setFormData({ ...formData, pagoMovilBank: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          pagoMovilBank: e.target.value,
+                        })
+                      }
                       className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
                     >
                       <option value="">-- Seleccionar Banco --</option>
-                      {VENEZUELAN_BANKS.filter((b) => b.code !== 'OTHER').map((b) => (
-                        <option key={b.code} value={b.name}>
-                          {b.code} - {b.name}
-                        </option>
-                      ))}
+                      {VENEZUELAN_BANKS.filter((b) => b.code !== "OTHER").map(
+                        (b) => (
+                          <option key={b.code} value={b.name}>
+                            {b.code} - {b.name}
+                          </option>
+                        ),
+                      )}
                     </SearchableSelect>
                   </div>
 
@@ -1704,7 +1909,12 @@ export const SuppliersView: React.FC = () => {
                       {formData.phone.trim() && (
                         <button
                           type="button"
-                          onClick={() => setFormData((p) => ({ ...p, pagoMovilPhone: p.phone }))}
+                          onClick={() =>
+                            setFormData((p) => ({
+                              ...p,
+                              pagoMovilPhone: p.phone,
+                            }))
+                          }
                           className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
                         >
                           Usar Teléfono
@@ -1714,7 +1924,12 @@ export const SuppliersView: React.FC = () => {
                     <Input
                       placeholder="04141234567"
                       value={formData.pagoMovilPhone}
-                      onChange={(e) => setFormData({ ...formData, pagoMovilPhone: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          pagoMovilPhone: e.target.value,
+                        })
+                      }
                     />
                   </div>
 
@@ -1726,7 +1941,9 @@ export const SuppliersView: React.FC = () => {
                       {formData.rif.trim() && (
                         <button
                           type="button"
-                          onClick={() => setFormData((p) => ({ ...p, pagoMovilId: p.rif }))}
+                          onClick={() =>
+                            setFormData((p) => ({ ...p, pagoMovilId: p.rif }))
+                          }
                           className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
                         >
                           Usar RIF
@@ -1736,7 +1953,12 @@ export const SuppliersView: React.FC = () => {
                     <Input
                       placeholder="Ej. J-12345678-9 o V-12345678"
                       value={formData.pagoMovilId}
-                      onChange={(e) => setFormData({ ...formData, pagoMovilId: e.target.value.toUpperCase() })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          pagoMovilId: e.target.value.toUpperCase(),
+                        })
+                      }
                     />
                   </div>
                 </div>
@@ -1749,7 +1971,9 @@ export const SuppliersView: React.FC = () => {
                     <DollarSign className="w-4 h-4 text-amber-600" />
                     <span>Zelle / Cuentas en Divisas</span>
                   </div>
-                  <span className="text-[11px] text-neutral-500">Transferencias en USD</span>
+                  <span className="text-[11px] text-neutral-500">
+                    Transferencias en USD
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1761,7 +1985,9 @@ export const SuppliersView: React.FC = () => {
                       {formData.email.trim() && (
                         <button
                           type="button"
-                          onClick={() => setFormData((p) => ({ ...p, zelleEmail: p.email }))}
+                          onClick={() =>
+                            setFormData((p) => ({ ...p, zelleEmail: p.email }))
+                          }
                           className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
                         >
                           Usar Correo
@@ -1771,7 +1997,9 @@ export const SuppliersView: React.FC = () => {
                     <Input
                       placeholder="pagos@proveedor.com o teléfono"
                       value={formData.zelleEmail}
-                      onChange={(e) => setFormData({ ...formData, zelleEmail: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({ ...formData, zelleEmail: e.target.value })
+                      }
                     />
                   </div>
 
@@ -1783,7 +2011,12 @@ export const SuppliersView: React.FC = () => {
                       {formData.name.trim() && (
                         <button
                           type="button"
-                          onClick={() => setFormData((p) => ({ ...p, zelleHolderName: p.name }))}
+                          onClick={() =>
+                            setFormData((p) => ({
+                              ...p,
+                              zelleHolderName: p.name,
+                            }))
+                          }
                           className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
                         >
                           Usar Razón Social
@@ -1793,7 +2026,12 @@ export const SuppliersView: React.FC = () => {
                     <Input
                       placeholder="Nombre registrado en Zelle"
                       value={formData.zelleHolderName}
-                      onChange={(e) => setFormData({ ...formData, zelleHolderName: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          zelleHolderName: e.target.value,
+                        })
+                      }
                     />
                   </div>
                 </div>
@@ -1808,7 +2046,9 @@ export const SuppliersView: React.FC = () => {
                   rows={2}
                   placeholder="Ej. Enviar comprobante al correo pagos@polar.com indicando número de factura. Cuenta bancaria de tercero autorizada según poder."
                   value={formData.bankNotes}
-                  onChange={(e) => setFormData({ ...formData, bankNotes: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, bankNotes: e.target.value })
+                  }
                   className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg p-2.5 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500 resize-none"
                 />
               </div>
@@ -1821,9 +2061,10 @@ export const SuppliersView: React.FC = () => {
       <Modal
         isOpen={isProductsModalOpen}
         onClose={() => setIsProductsModalOpen(false)}
-        title={`Productos de ${selectedSupplierForProducts?.name || "Proveedor"}`}
+        title={`Productos Ofrecidos por ${selectedSupplierForProducts?.name || "Proveedor"}`}
         subtitle={`RIF: ${selectedSupplierForProducts?.rif || ""} - Catálogo de insumos y precios pactados`}
-        size="2xl"
+        icon={<Boxes className="w-5 h-5 text-sky-600" />}
+        size="4xl"
         footer={
           <div className="flex items-center justify-end w-full">
             <Button
@@ -1861,7 +2102,9 @@ export const SuppliersView: React.FC = () => {
                     />
                     <SearchableSelect
                       value={selectedProductId}
-                      onChange={(e) => handleSelectCatalogProduct(e.target.value)}
+                      onChange={(e) =>
+                        handleSelectCatalogProduct(e.target.value)
+                      }
                       required
                       className="w-full px-3 py-2 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100"
                     >
@@ -1897,7 +2140,9 @@ export const SuppliersView: React.FC = () => {
                       min="0"
                       step="0.0001"
                       value={costPriceInput}
-                      onChange={(e) => setCostPriceInput(Number(e.target.value))}
+                      onChange={(e) =>
+                        setCostPriceInput(Number(e.target.value))
+                      }
                     />
                   </div>
 
@@ -1952,7 +2197,9 @@ export const SuppliersView: React.FC = () => {
           {/* Linked Products Table */}
           <div>
             <h4 className="font-semibold text-neutral-800 dark:text-neutral-200 mb-2 flex items-center justify-between">
-              <span>Productos Vinculados ({supplierProducts.length})</span>
+              <span>
+                Productos Vinculados y Comprados ({supplierProducts.length})
+              </span>
             </h4>
 
             <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-x-auto">
@@ -1970,30 +2217,56 @@ export const SuppliersView: React.FC = () => {
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                   {loadingProducts ? (
                     <tr>
-                      <td colSpan={6} className="text-center py-6 text-neutral-500">
+                      <td
+                        colSpan={6}
+                        className="text-center py-6 text-neutral-500"
+                      >
                         Cargando catálogo del proveedor...
                       </td>
                     </tr>
                   ) : supplierProducts.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="text-center py-8 text-neutral-400">
+                      <td
+                        colSpan={6}
+                        className="text-center py-8 text-neutral-400"
+                      >
                         <Package className="w-6 h-6 mx-auto mb-1 opacity-50" />
-                        <p className="font-medium">No hay productos vinculados a este proveedor.</p>
+                        <p className="font-medium">
+                          No hay productos vinculados a este proveedor.
+                        </p>
                         <p className="text-[11px] text-neutral-500">
-                          Utiliza el formulario superior para registrar productos suministrados.
+                          Utiliza el formulario superior para registrar
+                          productos suministrados.
                         </p>
                       </td>
                     </tr>
                   ) : (
                     supplierProducts.map((sp) => (
-                      <tr key={sp.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
+                      <tr
+                        key={sp.id}
+                        className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
+                      >
                         <td className="py-2.5 px-3">
-                          <div className="font-semibold text-neutral-900 dark:text-neutral-100">
-                            {sp.productName}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+                              {sp.productName}
+                            </span>
+                            {sp.isLinked === false ? (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">
+                                Comprado ({sp.purchaseCount || 1}x)
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                                Vinculado
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-neutral-500 font-mono">
                             SKU: {sp.sku || "N/A"}
                             {sp.unitSymbol ? ` | Unidad: ${sp.unitSymbol}` : ""}
+                            {(sp.totalPurchasedQty || 0) > 0
+                              ? ` | Comprado: ${sp.totalPurchasedQty} uds`
+                              : ""}
                           </div>
                         </td>
                         <td className="py-2.5 px-3 font-mono text-neutral-700 dark:text-neutral-300">
@@ -2003,7 +2276,9 @@ export const SuppliersView: React.FC = () => {
                           {formatMoneyUSD(sp.costPriceUsd)}
                         </td>
                         <td className="py-2.5 px-3 text-center text-neutral-600 dark:text-neutral-400">
-                          {sp.deliveryLeadTimeDays > 0 ? `${sp.deliveryLeadTimeDays} d` : "Inmediato"}
+                          {sp.deliveryLeadTimeDays > 0
+                            ? `${sp.deliveryLeadTimeDays} d`
+                            : "Inmediato"}
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           {sp.isPreferred ? (
@@ -2016,15 +2291,68 @@ export const SuppliersView: React.FC = () => {
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-right">
-                          {canUpdate && (
+                          {canUpdate && sp.isLinked !== false && (
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => handleRemoveSupplierProduct(sp.productId)}
+                              onClick={() =>
+                                handleRemoveSupplierProduct(sp.productId)
+                              }
                               className="h-7 px-2 text-red-600 hover:text-red-700 border-red-200 dark:border-red-900 rounded-lg"
                               title="Desvincular producto"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
+                          {canUpdate && sp.isLinked === false && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={async () => {
+                                if (!selectedSupplierForProducts) return;
+                                try {
+                                  const res = await fetch(
+                                    `/api/suppliers/${selectedSupplierForProducts.id}/products`,
+                                    {
+                                      method: "POST",
+                                      headers: {
+                                        "Content-Type": "application/json",
+                                        Authorization: `Bearer ${token}`,
+                                      },
+                                      body: JSON.stringify({
+                                        productId: sp.productId,
+                                        costPriceUsd:
+                                          sp.lastPurchasedCostUsd ||
+                                          sp.costPriceUsd ||
+                                          0,
+                                        deliveryLeadTimeDays: 0,
+                                        isPreferred: false,
+                                      }),
+                                    },
+                                  );
+                                  if (res.ok) {
+                                    const json = await res.json();
+                                    setSupplierProducts(json.data || []);
+                                    toast.success(
+                                      "Producto vinculado al catálogo del proveedor",
+                                    );
+                                    fetchSuppliers();
+                                  } else {
+                                    toast.error(
+                                      "No se pudo vincular el producto",
+                                    );
+                                  }
+                                } catch {
+                                  toast.error(
+                                    "Error de red al vincular producto",
+                                  );
+                                }
+                              }}
+                              className="h-7 px-2 text-xs text-sky-600 hover:text-sky-700 border-sky-200 dark:border-sky-900 rounded-lg"
+                              title="Vincular al catálogo del proveedor"
+                            >
+                              <Plus className="w-3.5 h-3.5 mr-1" />
+                              Vincular
                             </Button>
                           )}
                         </td>
@@ -2062,15 +2390,23 @@ export const SuppliersView: React.FC = () => {
           {/* Summary Badges in Modal */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-neutral-50 dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <div>
-              <span className="text-neutral-500 block">Saldo Pendiente CxP:</span>
+              <span className="text-neutral-500 block">
+                Saldo Pendiente CxP:
+              </span>
               <span className="text-base font-bold text-red-600 font-mono">
-                {formatMoneyUSD(selectedSupplierForHistory?.currentBalance || 0)}
+                {formatMoneyUSD(
+                  selectedSupplierForHistory?.currentBalance || 0,
+                )}
               </span>
             </div>
             <div>
-              <span className="text-neutral-500 block">Total Compras Históricas:</span>
+              <span className="text-neutral-500 block">
+                Total Compras Históricas:
+              </span>
               <span className="text-base font-bold text-neutral-800 dark:text-neutral-100 font-mono">
-                {formatMoneyUSD(selectedSupplierForHistory?.totalPurchasesAmount || 0)}
+                {formatMoneyUSD(
+                  selectedSupplierForHistory?.totalPurchasesAmount || 0,
+                )}
               </span>
             </div>
             <div>
@@ -2120,15 +2456,23 @@ export const SuppliersView: React.FC = () => {
               <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                 {loadingHistory ? (
                   <tr>
-                    <td colSpan={5} className="text-center py-8 text-neutral-500">
+                    <td
+                      colSpan={5}
+                      className="text-center py-8 text-neutral-500"
+                    >
                       Cargando histórico del proveedor...
                     </td>
                   </tr>
                 ) : filteredHistory.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="text-center py-8 text-neutral-400">
+                    <td
+                      colSpan={5}
+                      className="text-center py-8 text-neutral-400"
+                    >
                       <History className="w-6 h-6 mx-auto mb-1 opacity-50" />
-                      <p className="font-medium">No se registraron movimientos en este filtro.</p>
+                      <p className="font-medium">
+                        No se registraron movimientos en este filtro.
+                      </p>
                     </td>
                   </tr>
                 ) : (
@@ -2139,17 +2483,29 @@ export const SuppliersView: React.FC = () => {
                     const isOrder = item.type === "PURCHASE_ORDER";
 
                     return (
-                      <tr key={item.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
+                      <tr
+                        key={item.id}
+                        className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
+                      >
                         <td className="py-2.5 px-3">
                           <div className="flex items-center gap-2">
-                            {isInvoice && <FileSpreadsheet className="w-4 h-4 text-sky-600 flex-shrink-0" />}
-                            {isPayment && <DollarSign className="w-4 h-4 text-emerald-600 flex-shrink-0" />}
-                            {isReceipt && <ShoppingBag className="w-4 h-4 text-purple-600 flex-shrink-0" />}
-                            {isOrder && <Receipt className="w-4 h-4 text-amber-600 flex-shrink-0" />}
+                            {isInvoice && (
+                              <FileSpreadsheet className="w-4 h-4 text-sky-600 flex-shrink-0" />
+                            )}
+                            {isPayment && (
+                              <DollarSign className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                            )}
+                            {isReceipt && (
+                              <ShoppingBag className="w-4 h-4 text-purple-600 flex-shrink-0" />
+                            )}
+                            {isOrder && (
+                              <Receipt className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                            )}
                             <div>
                               <div className="font-semibold text-neutral-900 dark:text-neutral-100">
                                 {isInvoice && `Factura: ${item.reference}`}
-                                {isPayment && `Pago Ref: ${item.reference || "S/Ref"}`}
+                                {isPayment &&
+                                  `Pago Ref: ${item.reference || "S/Ref"}`}
                                 {isReceipt && `Recepción: ${item.reference}`}
                                 {isOrder && `Orden: ${item.reference}`}
                               </div>
@@ -2164,7 +2520,9 @@ export const SuppliersView: React.FC = () => {
                         </td>
 
                         <td className="py-2.5 px-3 font-mono text-neutral-600 dark:text-neutral-400">
-                          {item.date ? new Date(item.date).toLocaleDateString() : "-"}
+                          {item.date
+                            ? new Date(item.date).toLocaleDateString()
+                            : "-"}
                         </td>
 
                         <td className="py-2.5 px-3 text-neutral-600 dark:text-neutral-400">
@@ -2184,8 +2542,8 @@ export const SuppliersView: React.FC = () => {
                               isPayment
                                 ? "text-emerald-600"
                                 : isInvoice
-                                ? "text-sky-600"
-                                : "text-neutral-800 dark:text-neutral-200"
+                                  ? "text-sky-600"
+                                  : "text-neutral-800 dark:text-neutral-200"
                             }
                           >
                             {formatMoneyUSD(item.totalAmount)}
@@ -2195,13 +2553,15 @@ export const SuppliersView: React.FC = () => {
                         <td className="py-2.5 px-3 text-center">
                           <Badge
                             variant={
-                              item.status === "PAID" || item.status === "RECEIVED" || item.status === "APPROVED"
+                              item.status === "PAID" ||
+                              item.status === "RECEIVED" ||
+                              item.status === "APPROVED"
                                 ? "success"
                                 : item.status === "PENDING"
-                                ? "warning"
-                                : item.status === "ANNULLED"
-                                ? "danger"
-                                : "neutral"
+                                  ? "warning"
+                                  : item.status === "ANNULLED"
+                                    ? "danger"
+                                    : "neutral"
                             }
                           >
                             {item.status}
@@ -2269,23 +2629,28 @@ export const SuppliersView: React.FC = () => {
                   {selectedSupplierForBankInfo.rif}
                 </span>
               </div>
-              <Badge variant={selectedSupplierForBankInfo.isActive ? "success" : "neutral"}>
+              <Badge
+                variant={
+                  selectedSupplierForBankInfo.isActive ? "success" : "neutral"
+                }
+              >
                 {selectedSupplierForBankInfo.isActive ? "Activo" : "Inactivo"}
               </Badge>
             </div>
 
             {/* Verificación si no tiene datos bancarios */}
             {!selectedSupplierForBankInfo.bankName &&
-             !selectedSupplierForBankInfo.accountNumber &&
-             !selectedSupplierForBankInfo.pagoMovilPhone &&
-             !selectedSupplierForBankInfo.zelleEmail ? (
+            !selectedSupplierForBankInfo.accountNumber &&
+            !selectedSupplierForBankInfo.pagoMovilPhone &&
+            !selectedSupplierForBankInfo.zelleEmail ? (
               <div className="p-8 text-center border border-dashed border-neutral-200 dark:border-neutral-800 rounded-lg space-y-2">
                 <Landmark className="w-8 h-8 text-neutral-400 mx-auto opacity-60" />
                 <p className="font-semibold text-neutral-700 dark:text-neutral-300">
                   Sin información bancaria registrada
                 </p>
                 <p className="text-neutral-500 text-[11px] max-w-sm mx-auto">
-                  Este proveedor aún no posee cuentas bancarias, datos de Pago Móvil o Zelle configurados en su ficha.
+                  Este proveedor aún no posee cuentas bancarias, datos de Pago
+                  Móvil o Zelle configurados en su ficha.
                 </p>
                 <Button
                   size="sm"
@@ -2304,7 +2669,8 @@ export const SuppliersView: React.FC = () => {
             ) : (
               <div className="space-y-3">
                 {/* 1. Transferencia Bancaria */}
-                {(selectedSupplierForBankInfo.accountNumber || selectedSupplierForBankInfo.bankName) && (
+                {(selectedSupplierForBankInfo.accountNumber ||
+                  selectedSupplierForBankInfo.bankName) && (
                   <div className="p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-xs space-y-2">
                     <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-2">
                       <div className="flex items-center gap-1.5 font-semibold text-neutral-800 dark:text-neutral-200">
@@ -2314,11 +2680,13 @@ export const SuppliersView: React.FC = () => {
                       <Badge variant="neutral" className="text-[10px]">
                         {selectedSupplierForBankInfo.accountType === "SAVINGS"
                           ? "Ahorro"
-                          : selectedSupplierForBankInfo.accountType === "CUSTODY_USD"
-                          ? "Custodia USD"
-                          : selectedSupplierForBankInfo.accountType === "INTERNATIONAL"
-                          ? "Internacional"
-                          : "Corriente"}
+                          : selectedSupplierForBankInfo.accountType ===
+                              "CUSTODY_USD"
+                            ? "Custodia USD"
+                            : selectedSupplierForBankInfo.accountType ===
+                                "INTERNATIONAL"
+                              ? "Internacional"
+                              : "Corriente"}
                       </Badge>
                     </div>
 
@@ -2326,13 +2694,15 @@ export const SuppliersView: React.FC = () => {
                       <div>
                         <span className="text-neutral-500 block">Banco:</span>
                         <span className="font-semibold text-neutral-900 dark:text-neutral-100">
-                          {selectedSupplierForBankInfo.bankName || "No especificado"}
+                          {selectedSupplierForBankInfo.bankName ||
+                            "No especificado"}
                         </span>
                       </div>
                       <div>
                         <span className="text-neutral-500 block">Titular:</span>
                         <span className="font-medium text-neutral-900 dark:text-neutral-100">
-                          {selectedSupplierForBankInfo.accountHolderName || selectedSupplierForBankInfo.name}
+                          {selectedSupplierForBankInfo.accountHolderName ||
+                            selectedSupplierForBankInfo.name}
                         </span>
                       </div>
                     </div>
@@ -2351,7 +2721,12 @@ export const SuppliersView: React.FC = () => {
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => handleCopyText(selectedSupplierForBankInfo.accountNumber!, "account")}
+                          onClick={() =>
+                            handleCopyText(
+                              selectedSupplierForBankInfo.accountNumber!,
+                              "account",
+                            )
+                          }
                           className="h-7 px-2.5 text-xs rounded-lg flex items-center gap-1 cursor-pointer"
                         >
                           {copiedKey === "account" ? (
@@ -2359,16 +2734,21 @@ export const SuppliersView: React.FC = () => {
                           ) : (
                             <Copy className="w-3.5 h-3.5 text-neutral-500" />
                           )}
-                          <span>{copiedKey === "account" ? "Copiado" : "Copiar"}</span>
+                          <span>
+                            {copiedKey === "account" ? "Copiado" : "Copiar"}
+                          </span>
                         </Button>
                       </div>
                     )}
 
                     <div className="flex items-center justify-between pt-1 text-[11px]">
                       <div>
-                        <span className="text-neutral-500">C.I. / RIF Titular: </span>
+                        <span className="text-neutral-500">
+                          C.I. / RIF Titular:{" "}
+                        </span>
                         <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-200">
-                          {selectedSupplierForBankInfo.accountHolderId || selectedSupplierForBankInfo.rif}
+                          {selectedSupplierForBankInfo.accountHolderId ||
+                            selectedSupplierForBankInfo.rif}
                         </span>
                       </div>
                       <Button
@@ -2381,14 +2761,17 @@ export const SuppliersView: React.FC = () => {
                         }}
                         className="h-6 text-[11px] text-sky-600 dark:text-sky-400 p-1 cursor-pointer"
                       >
-                        {copiedKey === "full_transfer" ? "Copiado todo" : "Copiar todo el bloque"}
+                        {copiedKey === "full_transfer"
+                          ? "Copiado todo"
+                          : "Copiar todo el bloque"}
                       </Button>
                     </div>
                   </div>
                 )}
 
                 {/* 2. Pago Móvil */}
-                {(selectedSupplierForBankInfo.pagoMovilPhone || selectedSupplierForBankInfo.pagoMovilBank) && (
+                {(selectedSupplierForBankInfo.pagoMovilPhone ||
+                  selectedSupplierForBankInfo.pagoMovilBank) && (
                   <div className="p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-xs space-y-2">
                     <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-2">
                       <div className="flex items-center gap-1.5 font-semibold text-neutral-800 dark:text-neutral-200">
@@ -2410,7 +2793,9 @@ export const SuppliersView: React.FC = () => {
                         ) : (
                           <Copy className="w-3 h-3 text-neutral-500" />
                         )}
-                        <span>{copiedKey === "pm_all" ? "Copiado" : "Copiar Datos"}</span>
+                        <span>
+                          {copiedKey === "pm_all" ? "Copiado" : "Copiar Datos"}
+                        </span>
                       </Button>
                     </div>
 
@@ -2418,11 +2803,15 @@ export const SuppliersView: React.FC = () => {
                       <div>
                         <span className="text-neutral-500 block">Banco:</span>
                         <span className="font-semibold text-neutral-900 dark:text-neutral-100">
-                          {selectedSupplierForBankInfo.pagoMovilBank || selectedSupplierForBankInfo.bankName || "No especificado"}
+                          {selectedSupplierForBankInfo.pagoMovilBank ||
+                            selectedSupplierForBankInfo.bankName ||
+                            "No especificado"}
                         </span>
                       </div>
                       <div>
-                        <span className="text-neutral-500 block">Teléfono:</span>
+                        <span className="text-neutral-500 block">
+                          Teléfono:
+                        </span>
                         <div className="flex items-center gap-1">
                           <span className="font-mono font-bold text-neutral-900 dark:text-neutral-100">
                             {selectedSupplierForBankInfo.pagoMovilPhone || "-"}
@@ -2430,28 +2819,50 @@ export const SuppliersView: React.FC = () => {
                           {selectedSupplierForBankInfo.pagoMovilPhone && (
                             <button
                               type="button"
-                              onClick={() => handleCopyText(selectedSupplierForBankInfo.pagoMovilPhone!, "pm_phone")}
+                              onClick={() =>
+                                handleCopyText(
+                                  selectedSupplierForBankInfo.pagoMovilPhone!,
+                                  "pm_phone",
+                                )
+                              }
                               className="text-neutral-400 hover:text-sky-600 cursor-pointer"
                               title="Copiar teléfono"
                             >
-                              {copiedKey === "pm_phone" ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                              {copiedKey === "pm_phone" ? (
+                                <Check className="w-3 h-3 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
                             </button>
                           )}
                         </div>
                       </div>
                       <div>
-                        <span className="text-neutral-500 block">Cédula / RIF:</span>
+                        <span className="text-neutral-500 block">
+                          Cédula / RIF:
+                        </span>
                         <div className="flex items-center gap-1">
                           <span className="font-mono font-bold text-neutral-900 dark:text-neutral-100">
-                            {selectedSupplierForBankInfo.pagoMovilId || selectedSupplierForBankInfo.rif}
+                            {selectedSupplierForBankInfo.pagoMovilId ||
+                              selectedSupplierForBankInfo.rif}
                           </span>
                           <button
                             type="button"
-                            onClick={() => handleCopyText(selectedSupplierForBankInfo.pagoMovilId || selectedSupplierForBankInfo.rif, "pm_id")}
+                            onClick={() =>
+                              handleCopyText(
+                                selectedSupplierForBankInfo.pagoMovilId ||
+                                  selectedSupplierForBankInfo.rif,
+                                "pm_id",
+                              )
+                            }
                             className="text-neutral-400 hover:text-sky-600 cursor-pointer"
                             title="Copiar RIF/C.I."
                           >
-                            {copiedKey === "pm_id" ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                            {copiedKey === "pm_id" ? (
+                              <Check className="w-3 h-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
                           </button>
                         </div>
                       </div>
@@ -2471,7 +2882,12 @@ export const SuppliersView: React.FC = () => {
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => handleCopyText(selectedSupplierForBankInfo.zelleEmail!, "zelle_email")}
+                        onClick={() =>
+                          handleCopyText(
+                            selectedSupplierForBankInfo.zelleEmail!,
+                            "zelle_email",
+                          )
+                        }
                         className="h-6 px-2 text-[11px] rounded-lg flex items-center gap-1 cursor-pointer"
                       >
                         {copiedKey === "zelle_email" ? (
@@ -2479,13 +2895,19 @@ export const SuppliersView: React.FC = () => {
                         ) : (
                           <Copy className="w-3 h-3 text-neutral-500" />
                         )}
-                        <span>{copiedKey === "zelle_email" ? "Copiado" : "Copiar Zelle"}</span>
+                        <span>
+                          {copiedKey === "zelle_email"
+                            ? "Copiado"
+                            : "Copiar Zelle"}
+                        </span>
                       </Button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
                       <div>
-                        <span className="text-neutral-500 block">Correo / Identificador:</span>
+                        <span className="text-neutral-500 block">
+                          Correo / Identificador:
+                        </span>
                         <span className="font-mono font-bold text-neutral-900 dark:text-neutral-100">
                           {selectedSupplierForBankInfo.zelleEmail}
                         </span>
@@ -2493,7 +2915,9 @@ export const SuppliersView: React.FC = () => {
                       <div>
                         <span className="text-neutral-500 block">Titular:</span>
                         <span className="font-medium text-neutral-900 dark:text-neutral-100">
-                          {selectedSupplierForBankInfo.zelleHolderName || selectedSupplierForBankInfo.accountHolderName || selectedSupplierForBankInfo.name}
+                          {selectedSupplierForBankInfo.zelleHolderName ||
+                            selectedSupplierForBankInfo.accountHolderName ||
+                            selectedSupplierForBankInfo.name}
                         </span>
                       </div>
                     </div>

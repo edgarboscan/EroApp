@@ -138,6 +138,45 @@ interface PaymentEntry {
   igtfAmountVES: number;
 }
 
+const FRACTIONAL_UNITS = new Set([
+  'KG', 'KILO', 'KILOS', 'KILOGRAMO', 'KILOGRAMOS',
+  'G', 'GR', 'GRAMO', 'GRAMOS', 'MG',
+  'LB', 'LIBRA', 'LIBRAS', 'OZ', 'ONZA', 'ONZAS', 'TON',
+  'L', 'LT', 'LTS', 'LITRO', 'LITROS', 'ML', 'CC', 'GAL',
+  'M', 'MT', 'MTS', 'METRO', 'METROS', 'CM', 'MM',
+]);
+
+const INTEGER_CONTAINER_KEYWORDS = [
+  'UNIDAD', 'UND', 'UNID', 'CAJA', 'BULTO', 'PAQUETE', 'SACO',
+  'DOCENA', 'PIEZA', 'PZA', 'BOTELLA', 'LATA', 'COMBO', 'PLATO', 'PORCION',
+];
+
+function isFractionalUnitName(raw?: string | null): boolean {
+  if (!raw) return false;
+  const upper = raw.trim().toUpperCase();
+  if (FRACTIONAL_UNITS.has(upper)) return true;
+  return upper
+    .split(/[\s/().,-]+/)
+    .some((token) => FRACTIONAL_UNITS.has(token));
+}
+
+function isFractionalProductOrPresentation(
+  product: ProductItem,
+  presentation?: ProductPresentationPOS | null,
+): boolean {
+  if (presentation) {
+    const presUpper = (presentation.name || '').trim().toUpperCase();
+    if (INTEGER_CONTAINER_KEYWORDS.some((kw) => presUpper.includes(kw))) {
+      return false;
+    }
+    if (isFractionalUnitName(presentation.name)) {
+      return true;
+    }
+    return (Number(presentation.multiplier) || 1) === 1 && isFractionalUnitName(product.unitOfMeasure);
+  }
+  return isFractionalUnitName(product.unitOfMeasure);
+}
+
 export const POSRegister: React.FC = () => {
   const navigate = useNavigate();
   const { activeBranchId, activeWarehouseId, token, user } = useAuthStore();
@@ -216,6 +255,14 @@ export const POSRegister: React.FC = () => {
     string | null
   >(null);
 
+  // Modal para ingresar peso o cantidad decimal (ej. Kg, Gr, L, Mt)
+  const [qtyPromptState, setQtyPromptState] = useState<{
+    product: ProductItem;
+    presentation: ProductPresentationPOS | null;
+  } | null>(null);
+  const [qtyPromptInput, setQtyPromptInput] = useState<string>("1");
+  const [qtyPromptError, setQtyPromptError] = useState<string | null>(null);
+
   // Modal para aplicar descuento individual a renglón del carrito
   const [editingDiscountItem, setEditingDiscountItem] = useState<{
     productId: string;
@@ -229,9 +276,11 @@ export const POSRegister: React.FC = () => {
   const [businessRules, setBusinessRules] = useState<{
     allowNegativeStock: boolean;
     requireApprovalNegativeStock: boolean;
+    showRawMaterialsInPos: boolean;
   }>({
     allowNegativeStock: true,
     requireApprovalNegativeStock: true,
+    showRawMaterialsInPos: false,
   });
 
   // Modal de Autorización de Supervisor para Stock en Negativo o Presentaciones Restringidas
@@ -379,6 +428,29 @@ export const POSRegister: React.FC = () => {
   );
   const [paymentAmountInput, setPaymentAmountInput] = useState<string>("");
   const [paymentRefInput, setPaymentRefInput] = useState<string>("");
+  const [casheaStatus, setCasheaStatus] = useState<{
+    isEnabled: boolean;
+    environment: "SANDBOX" | "PRODUCTION";
+    minAmountUsd: number;
+    downPaymentPercent: number;
+    installmentsCount: number;
+    autoConfirmOnPos: boolean;
+  } | null>(null);
+  const [casheaCustomerDoc, setCasheaCustomerDoc] = useState<string>("");
+  const [casheaOrderCode, setCasheaOrderCode] = useState<string>("");
+  const [casheaVerifying, setCasheaVerifying] = useState(false);
+  const [casheaVerifiedMsg, setCasheaVerifiedMsg] = useState<string | null>(null);
+  const [fulfillmentType, setFulfillmentType] = useState<
+    "IN_STORE" | "PICKUP" | "DELIVERY"
+  >("IN_STORE");
+  const [deliveryAddress, setDeliveryAddress] = useState<string>("");
+  const [deliveryPhone, setDeliveryPhone] = useState<string>("");
+  const [deliveryDriverName, setDeliveryDriverName] = useState<string>("");
+  const [deliveryNotes, setDeliveryNotes] = useState<string>("");
+  const [deliveryFeeMode, setDeliveryFeeMode] = useState<
+    "NONE" | "INCLUDED_IN_INVOICE" | "PAY_ON_DELIVERY"
+  >("NONE");
+  const [deliveryFeeUsdInput, setDeliveryFeeUsdInput] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Modal de Ticket Fiscal Emitido / Ticket de Venta
@@ -522,6 +594,9 @@ export const POSRegister: React.FC = () => {
           });
         } else if (editingDiscountItem) {
           setEditingDiscountItem(null);
+        } else if (qtyPromptState !== null) {
+          setQtyPromptState(null);
+          setQtyPromptError(null);
         } else if (isPresentationModalOpen) {
           setIsPresentationModalOpen(false);
           setSelectedProductForPresentation(null);
@@ -552,6 +627,7 @@ export const POSRegister: React.FC = () => {
     quickRefPrompt.isOpen,
     editingDiscountItem,
     isPresentationModalOpen,
+    qtyPromptState,
     isOptionsDropdownOpen,
     showPrintPromptModal,
     isNewCustomerModalOpen,
@@ -684,6 +760,10 @@ export const POSRegister: React.FC = () => {
               json.data.requireApprovalNegativeStock !== undefined
                 ? Boolean(json.data.requireApprovalNegativeStock)
                 : true,
+            showRawMaterialsInPos:
+              json.data.showRawMaterialsInPos !== undefined
+                ? Boolean(json.data.showRawMaterialsInPos)
+                : false,
           });
         }
       }
@@ -907,10 +987,19 @@ export const POSRegister: React.FC = () => {
         const json = await res.json();
         if (json.success && Array.isArray(json.data)) {
           setAvailablePaymentMethods(json.data);
-          return;
+        } else {
+          setAvailablePaymentMethods([]);
+        }
+      } else {
+        setAvailablePaymentMethods([]);
+      }
+      const cshRes = await fetch("/api/pos/cashea/status", { headers });
+      if (cshRes.ok) {
+        const cshJson = await cshRes.json();
+        if (cshJson.success && cshJson.data) {
+          setCasheaStatus(cshJson.data);
         }
       }
-      setAvailablePaymentMethods([]);
     } catch {
       setAvailablePaymentMethods([]);
     }
@@ -1016,13 +1105,23 @@ export const POSRegister: React.FC = () => {
       : [];
   }, [activeShift]);
 
-  // Productos visibles en la caja (si no tiene departamentos configurados, muestra todos)
+  // Productos visibles en la caja (filtra materia prima según regla de negocio y departamentos permitidos)
   const visibleProducts = useMemo(() => {
-    if (allowedDepartmentIds.length === 0) return products;
-    return products.filter(
-      (p) => p.departmentId && allowedDepartmentIds.includes(p.departmentId),
-    );
-  }, [products, allowedDepartmentIds]);
+    return products.filter((p) => {
+      if (
+        !businessRules.showRawMaterialsInPos &&
+        p.productType === "raw_material"
+      ) {
+        return false;
+      }
+      if (allowedDepartmentIds.length > 0) {
+        return Boolean(
+          p.departmentId && allowedDepartmentIds.includes(p.departmentId),
+        );
+      }
+      return true;
+    });
+  }, [products, allowedDepartmentIds, businessRules.showRawMaterialsInPos]);
 
   // Filtrado de productos (búsqueda por nombre, SKU principal, código de barras o SKUs/códigos de presentaciones)
   const filteredProducts = useMemo(() => {
@@ -1227,7 +1326,7 @@ export const POSRegister: React.FC = () => {
     presentation?: ProductPresentationPOS | null,
     qtyToAdd = 1,
   ) => {
-    const validQtyToAdd = Math.max(1, qtyToAdd);
+    const validQtyToAdd = qtyToAdd > 0 ? Number(qtyToAdd.toFixed(3)) : 1;
     const presId = presentation?.id || null;
     const multiplier = presentation?.multiplier || 1;
     const presName = presentation?.name || null;
@@ -1241,7 +1340,7 @@ export const POSRegister: React.FC = () => {
         (item.presentationId || null) === presId,
     );
     const currentQty = existing ? existing.quantity : 0;
-    const targetQty = currentQty + validQtyToAdd;
+    const targetQty = Number((currentQty + validQtyToAdd).toFixed(3));
 
     // Validar si la presentación requiere autorización de supervisor para ser vendida
     const isAlreadyPresAuthorized = Boolean(existing?.isPresentationAuthorized);
@@ -1358,21 +1457,34 @@ export const POSRegister: React.FC = () => {
 
   // Manejador centralizado para seleccionar un producto desde el catálogo
   const handleSelectProduct = (product: ProductItem) => {
-    if (product.presentations && product.presentations.length > 0) {
-      // Tiene varias presentaciones registradas: desplegar modal para seleccionar
+    const presList = product.presentations || [];
+    const singlePres = presList.length === 1 ? presList[0] : null;
+    const needsPresModal =
+      presList.length > 1 ||
+      (singlePres !== null &&
+        Boolean(singlePres.requiresAuthorization) &&
+        !canAuthorizeOperations(user?.role, user?.permissions));
+
+    if (needsPresModal) {
+      // Tiene varias presentaciones registradas (o requiere autorización): desplegar modal para seleccionar
       setSelectedProductForPresentation(product);
-      // Por defecto seleccionar la predeterminada (isDefault === true), o la primera si ninguna lo es
-      const defaultPres = product.presentations.find((pr) => pr.isDefault);
-      setSelectedPresentationId(
-        defaultPres ? defaultPres.id : product.presentations[0].id,
-      );
+      const defaultPres = presList.find((pr) => pr.isDefault);
+      setSelectedPresentationId(defaultPres ? defaultPres.id : presList[0].id);
       setPresentationQty(1);
       setPresentationModalError(null);
       setIsPresentationModalOpen(true);
+    } else if (isFractionalProductOrPresentation(product, singlePres)) {
+      // Unidad fraccionaria / pesable (ej. Kg, Gr, L): solicitar peso o cantidad antes de agregar
+      setQtyPromptState({ product, presentation: singlePres });
+      setQtyPromptInput("1");
+      setQtyPromptError(null);
     } else if (product.addons && product.addons.length > 0) {
-      setPendingAddonsPres(null);
+      setPendingAddonsPres(singlePres);
       setPendingAddonsQty(1);
       setAddonsModalProduct(product);
+    } else if (singlePres) {
+      // Única presentación: agregar directamente sin preguntar
+      addPresentationToCart(product, singlePres, 1);
     } else {
       // Producto sin presentaciones ni adicionales: agregar directamente
       addToCart(product);
@@ -1782,7 +1894,17 @@ export const POSRegister: React.FC = () => {
   const totalIGTFUSD = Number(
     payments.reduce((sum, p) => sum + p.igtfAmountUSD, 0).toFixed(2),
   );
-  const finalTotalUSD = Number((subtotalBeforeIGTF + totalIGTFUSD).toFixed(2));
+  const parsedDeliveryFeeUSD =
+    fulfillmentType === "DELIVERY" && deliveryFeeMode !== "NONE"
+      ? Math.max(0, Number(parseFormattedNumber(deliveryFeeUsdInput).toFixed(2)))
+      : 0;
+  const includedDeliveryFeeUSD =
+    fulfillmentType === "DELIVERY" && deliveryFeeMode === "INCLUDED_IN_INVOICE"
+      ? parsedDeliveryFeeUSD
+      : 0;
+  const finalTotalUSD = Number(
+    (subtotalBeforeIGTF + totalIGTFUSD + includedDeliveryFeeUSD).toFixed(2),
+  );
   const finalTotalVES = Number((finalTotalUSD * exchangeRateBCV).toFixed(2));
 
   // Total pagado acumulado
@@ -2040,8 +2162,44 @@ export const POSRegister: React.FC = () => {
         igtfTotalAmount: totalIGTFUSD,
         discountTotalAmount,
         finalTotalAmount: finalTotalUSD,
+        fulfillmentType,
+        deliveryAddress:
+          fulfillmentType === "DELIVERY"
+            ? deliveryAddress.trim() || customerAddress || null
+            : null,
+        deliveryPhone:
+          fulfillmentType !== "IN_STORE" ? deliveryPhone.trim() || null : null,
+        deliveryDriverName:
+          fulfillmentType === "DELIVERY"
+            ? deliveryDriverName.trim() || null
+            : null,
+        deliveryNotes:
+          fulfillmentType !== "IN_STORE" ? deliveryNotes.trim() || null : null,
+        deliveryFeeMode:
+          fulfillmentType === "DELIVERY" ? deliveryFeeMode : "NONE",
+        deliveryFeeUsd:
+          fulfillmentType === "DELIVERY" ? parsedDeliveryFeeUSD : 0,
         restaurantOrderId: importedRestaurantOrderId || null,
       };
+
+      if (
+        fulfillmentType === "DELIVERY" &&
+        deliveryFeeMode !== "NONE" &&
+        parsedDeliveryFeeUSD <= 0
+      ) {
+        toast.error("Ingrese el monto del delivery mayor a 0 o seleccione Sin costo adicional.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      if (
+        fulfillmentType === "DELIVERY" &&
+        !payload.deliveryAddress
+      ) {
+        toast.error("Ingrese la dirección de entrega para ventas con Delivery.");
+        setIsSubmitting(false);
+        return;
+      }
 
       const res = await fetch("/api/pos/sales", {
         method: "POST",
@@ -2086,6 +2244,27 @@ export const POSRegister: React.FC = () => {
         customerName,
         customerRif: `${customerDocType}-${customerDocNumber}`,
         customerAddress: customerAddress || "Caracas, Venezuela",
+        fulfillmentType,
+        deliveryAddress:
+          fulfillmentType === "DELIVERY"
+            ? deliveryAddress.trim() || customerAddress || undefined
+            : undefined,
+        deliveryPhone:
+          fulfillmentType !== "IN_STORE"
+            ? deliveryPhone.trim() || undefined
+            : undefined,
+        deliveryDriverName:
+          fulfillmentType === "DELIVERY"
+            ? deliveryDriverName.trim() || undefined
+            : undefined,
+        deliveryNotes:
+          fulfillmentType !== "IN_STORE"
+            ? deliveryNotes.trim() || undefined
+            : undefined,
+        deliveryFeeMode:
+          fulfillmentType === "DELIVERY" ? deliveryFeeMode : "NONE",
+        deliveryFeeUsd:
+          fulfillmentType === "DELIVERY" ? parsedDeliveryFeeUSD : 0,
         items: cart.map((i) => ({
           name: i.name,
           quantity: i.quantity,
@@ -2135,6 +2314,13 @@ export const POSRegister: React.FC = () => {
       // Limpiar carrito y cerrar modal de pago
       setCart([]);
       setPayments([]);
+      setFulfillmentType("IN_STORE");
+      setDeliveryAddress("");
+      setDeliveryPhone("");
+      setDeliveryDriverName("");
+      setDeliveryNotes("");
+      setDeliveryFeeMode("NONE");
+      setDeliveryFeeUsdInput("");
       setIsPaymentModalOpen(false);
 
       // Si es fiscal, abrir directamente el comprobante fiscal; si no, preguntar si desea imprimir ticket
@@ -2961,6 +3147,16 @@ export const POSRegister: React.FC = () => {
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                   {cart.map((item, idx) => {
                     const prod = products.find((p) => p.id === item.productId);
+                    const presObj =
+                      prod?.presentations?.find(
+                        (pr) => pr.id === (item.presentationId || null),
+                      ) || null;
+                    const isFractionalItem = prod
+                      ? isFractionalProductOrPresentation(prod, presObj)
+                      : false;
+                    const tracksInventory = prod
+                      ? prod.tracksInventory !== false && prod.productType !== "kit"
+                      : true;
                     const availableStock = prod?.stock ?? 0;
                     const totalCommittedUnits = cart
                       .filter((i) => i.productId === item.productId)
@@ -2968,7 +3164,8 @@ export const POSRegister: React.FC = () => {
                         (s, i) => s + i.quantity * (i.multiplier || 1),
                         0,
                       );
-                    const isNegative = totalCommittedUnits > availableStock;
+                    const isNegative =
+                      tracksInventory && totalCommittedUnits > availableStock;
                     const itemKey = `${item.productId}-${item.presentationId || "base"}-${idx}`;
                     const grossAmount =
                       item.grossAmount ||
@@ -3031,41 +3228,49 @@ export const POSRegister: React.FC = () => {
                           {formatMoneyUSD(item.unitPrice)}
                         </td>
 
-                        {/* Cantidad (- / +) */}
+                        {/* Cantidad (- / + solo para productos enteros) */}
                         <td className="py-1.5 px-1 whitespace-nowrap">
-                          <div className="flex items-center justify-center gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateCartQty(
-                                  item.productId,
-                                  item.presentationId,
-                                  -1,
-                                )
-                              }
-                              className="w-5 h-5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 flex items-center justify-center text-neutral-700 dark:text-neutral-300 cursor-pointer"
-                              title="Disminuir cantidad"
-                            >
-                              <Minus className="w-2.5 h-2.5" />
-                            </button>
-                            <span className="text-[11px] font-bold w-5 text-center font-mono text-neutral-900 dark:text-neutral-100">
-                              {item.quantity}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateCartQty(
-                                  item.productId,
-                                  item.presentationId,
-                                  1,
-                                )
-                              }
-                              className="w-5 h-5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 flex items-center justify-center text-neutral-700 dark:text-neutral-300 cursor-pointer"
-                              title="Aumentar cantidad"
-                            >
-                              <Plus className="w-2.5 h-2.5" />
-                            </button>
-                          </div>
+                          {isFractionalItem ? (
+                            <div className="flex items-center justify-center">
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-center font-mono text-neutral-900 dark:text-neutral-100">
+                                {item.quantity}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateCartQty(
+                                    item.productId,
+                                    item.presentationId,
+                                    -1,
+                                  )
+                                }
+                                className="w-5 h-5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 flex items-center justify-center text-neutral-700 dark:text-neutral-300 cursor-pointer"
+                                title="Disminuir cantidad"
+                              >
+                                <Minus className="w-2.5 h-2.5" />
+                              </button>
+                              <span className="text-[11px] font-bold min-w-[2.25rem] px-1 text-center font-mono text-neutral-900 dark:text-neutral-100">
+                                {item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateCartQty(
+                                    item.productId,
+                                    item.presentationId,
+                                    1,
+                                  )
+                                }
+                                className="w-5 h-5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 flex items-center justify-center text-neutral-700 dark:text-neutral-300 cursor-pointer"
+                                title="Aumentar cantidad"
+                              >
+                                <Plus className="w-2.5 h-2.5" />
+                              </button>
+                            </div>
+                          )}
                         </td>
 
                         {/* Monto Bruto */}
@@ -3379,6 +3584,131 @@ export const POSRegister: React.FC = () => {
             </div>
           )}
 
+          {/* Modalidad de Entrega: En Persona / Pickup / Delivery */}
+          <div className="p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-900/40 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[10px] uppercase font-bold text-neutral-600 dark:text-neutral-400 tracking-wider">
+                Modalidad de Entrega:
+              </span>
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: "IN_STORE", label: "En Persona" },
+                    { id: "PICKUP", label: "Pickup" },
+                    { id: "DELIVERY", label: "Delivery" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setFulfillmentType(opt.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer focus-visible:ring-2 ${
+                      fulfillmentType === opt.id
+                        ? "bg-sky-600 text-white"
+                        : "bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {fulfillmentType === "PICKUP" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <input
+                  type="text"
+                  value={deliveryPhone}
+                  onChange={(e) => setDeliveryPhone(e.target.value)}
+                  placeholder="Teléfono de contacto (Pickup)"
+                  className="w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
+                />
+                <input
+                  type="text"
+                  value={deliveryNotes}
+                  onChange={(e) => setDeliveryNotes(e.target.value)}
+                  placeholder="Quién retira / Hora estimada"
+                  className="w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
+                />
+              </div>
+            )}
+
+            {fulfillmentType === "DELIVERY" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <input
+                  type="text"
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  placeholder={
+                    customerAddress
+                      ? `Dirección * (Defecto: ${customerAddress})`
+                      : "Dirección exacta de entrega *"
+                  }
+                  className="sm:col-span-2 w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
+                />
+                <input
+                  type="text"
+                  value={deliveryPhone}
+                  onChange={(e) => setDeliveryPhone(e.target.value)}
+                  placeholder="Teléfono receptor"
+                  className="w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
+                />
+                <input
+                  type="text"
+                  value={deliveryDriverName}
+                  onChange={(e) => setDeliveryDriverName(e.target.value)}
+                  placeholder="Repartidor / Motorizado (Opcional)"
+                  className="w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
+                />
+                <input
+                  type="text"
+                  value={deliveryNotes}
+                  onChange={(e) => setDeliveryNotes(e.target.value)}
+                  placeholder="Punto de referencia / Indicaciones"
+                  className="sm:col-span-2 w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
+                />
+                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-neutral-200 dark:border-neutral-700">
+                  <SearchableSelect
+                    value={deliveryFeeMode}
+                    onChange={(e) =>
+                      setDeliveryFeeMode(
+                        e.target.value as
+                          | "NONE"
+                          | "INCLUDED_IN_INVOICE"
+                          | "PAY_ON_DELIVERY",
+                      )
+                    }
+                  >
+                    <option value="NONE">Delivery sin costo adicional</option>
+                    <option value="INCLUDED_IN_INVOICE">
+                      Incluir costo de Delivery en esta factura
+                    </option>
+                    <option value="PAY_ON_DELIVERY">
+                      Cancelar Delivery al momento de la entrega
+                    </option>
+                  </SearchableSelect>
+
+                  {deliveryFeeMode !== "NONE" && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={deliveryFeeUsdInput}
+                        onChange={(e) => setDeliveryFeeUsdInput(e.target.value)}
+                        placeholder="Costo Delivery ($ USD)"
+                        className="w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs font-mono font-bold bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
+                      />
+                      <span className="text-[10px] font-mono text-neutral-500 whitespace-nowrap">
+                        {formatMoneyVES(parsedDeliveryFeeUSD * exchangeRateBCV)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Accesos Rápidos de Cobro Total */}
           <div className="p-3 bg-neutral-50 dark:bg-neutral-800/60 rounded-lg border border-neutral-200 dark:border-neutral-800 space-y-2">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
@@ -3544,21 +3874,153 @@ export const POSRegister: React.FC = () => {
 
             {(() => {
               const showRef = isMethodRequiringReference(currentMethod);
-              if (!showRef) return null;
+              const isCasheaMethod = currentMethod.toUpperCase() === "CASHEA";
+              const rawAmt = parseFormattedNumber(paymentAmountInput);
+              const baseAmtUsd =
+                rawAmt > 0
+                  ? paymentCurrencyMode === "USD"
+                    ? rawAmt
+                    : rawAmt / exchangeRateBCV
+                  : remainingUSD;
+
+              const handleVerifyCashea = async () => {
+                const docVal =
+                  casheaCustomerDoc.trim() ||
+                  (customerDocNumber &&
+                  customerDocNumber !== "99999999" &&
+                  customerDocNumber !== "00000000"
+                    ? `${customerDocType || "V"}-${customerDocNumber}`
+                    : "");
+                if (!docVal) {
+                  toast.error(
+                    "Ingrese la Cédula o RIF del cliente para validar con Cashea.",
+                  );
+                  return;
+                }
+                if (baseAmtUsd <= 0) {
+                  toast.error("El monto a validar debe ser mayor a 0.");
+                  return;
+                }
+
+                setCasheaVerifying(true);
+                setCasheaVerifiedMsg(null);
+                try {
+                  const res = await fetch("/api/pos/cashea/verify-order", {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    },
+                    body: JSON.stringify({
+                      branchId: activeBranchId || null,
+                      amountUsd: Number(baseAmtUsd.toFixed(2)),
+                      customerDocument: docVal,
+                      externalOrderCode: casheaOrderCode.trim() || null,
+                    }),
+                  });
+                  const json = await res.json();
+                  if (!res.ok) {
+                    toast.error(
+                      json?.error?.message ||
+                        "No se pudo validar la orden con Cashea.",
+                    );
+                    return;
+                  }
+                  const refCode = json.data?.referenceNumber || json.data?.orderId;
+                  if (refCode && casheaStatus?.autoConfirmOnPos !== false) {
+                    setPaymentRefInput(refCode);
+                  }
+                  setCasheaVerifiedMsg(
+                    json.data?.message || `Orden ${refCode} verificada.`,
+                  );
+                  toast.success(
+                    json.data?.message || "Orden Cashea verificada con éxito.",
+                  );
+                } catch {
+                  toast.error("Error de red al validar con Cashea API.");
+                } finally {
+                  setCasheaVerifying(false);
+                }
+              };
+
               return (
-                <div>
-                  <label className="block text-neutral-600 dark:text-neutral-400 mb-1">
-                    Número de Referencia / Lote Bancario{" "}
-                    <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={paymentRefInput}
-                    onChange={(e) => setPaymentRefInput(e.target.value)}
-                    placeholder="Últimos 4 o 6 dígitos del lote o confirmación"
-                    className="w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs font-mono bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 focus-visible:ring-2 focus-visible:ring-sky-500"
-                  />
-                </div>
+                <>
+                  {isCasheaMethod && casheaStatus?.isEnabled && (
+                    <div className="p-2.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/20 space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-amber-800 dark:text-amber-300">
+                          Validación API Cashea ({casheaStatus.environment})
+                        </span>
+                        <span className="text-neutral-600 dark:text-neutral-400 font-mono">
+                          Inicial ref. {casheaStatus.downPaymentPercent}% • {casheaStatus.installmentsCount} cuotas
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={casheaCustomerDoc}
+                          onChange={(e) => {
+                            setCasheaCustomerDoc(e.target.value);
+                            setCasheaVerifiedMsg(null);
+                          }}
+                          placeholder={
+                            customerDocNumber &&
+                            customerDocNumber !== "99999999" &&
+                            customerDocNumber !== "00000000"
+                              ? `${customerDocType || "V"}-${customerDocNumber}`
+                              : "Cédula / RIF cliente (ej. V-12345678)"
+                          }
+                          className="w-full h-8 px-2 border border-amber-300 dark:border-amber-800 rounded-lg text-xs font-mono bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
+                        />
+                        <input
+                          type="text"
+                          value={casheaOrderCode}
+                          onChange={(e) => {
+                            setCasheaOrderCode(e.target.value);
+                            setCasheaVerifiedMsg(null);
+                          }}
+                          placeholder="Código / Orden Cashea (Opcional en Sandbox)"
+                          className="w-full h-8 px-2 border border-amber-300 dark:border-amber-800 rounded-lg text-xs font-mono bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={handleVerifyCashea}
+                          disabled={casheaVerifying}
+                          className="h-7 px-2.5 text-[11px] border-amber-400 dark:border-amber-700 text-amber-800 dark:text-amber-200"
+                        >
+                          {casheaVerifying
+                            ? "Validando con Cashea..."
+                            : "Validar Orden Cashea API"}
+                        </Button>
+                        {casheaVerifiedMsg && (
+                          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 truncate">
+                            {casheaVerifiedMsg}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {showRef && (
+                    <div>
+                      <label className="block text-neutral-600 dark:text-neutral-400 mb-1">
+                        Número de Referencia / Lote Bancario{" "}
+                        <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={paymentRefInput}
+                        onChange={(e) => setPaymentRefInput(e.target.value)}
+                        placeholder="Últimos 4 o 6 dígitos del lote o confirmación"
+                        className="w-full h-8 px-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs font-mono bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 focus-visible:ring-2 focus-visible:ring-sky-500"
+                      />
+                    </div>
+                  )}
+                </>
               );
             })()}
 
@@ -4395,8 +4857,18 @@ export const POSRegister: React.FC = () => {
                   {cart.map((item, idx) => {
                     const unitPriceVES = item.unitPrice * exchangeRateBCV;
                     const totalVES = item.total * exchangeRateBCV;
-                    const itemKey = `${item.productId}-${item.presentationId || "base"}`;
+                    const itemKey = `${item.productId}-${item.presentationId || "base"}-${idx}`;
                     const prod = products.find((p) => p.id === item.productId);
+                    const presObj =
+                      prod?.presentations?.find(
+                        (pr) => pr.id === (item.presentationId || null),
+                      ) || null;
+                    const isFractionalItem = prod
+                      ? isFractionalProductOrPresentation(prod, presObj)
+                      : false;
+                    const tracksInventory = prod
+                      ? prod.tracksInventory !== false && prod.productType !== "kit"
+                      : true;
                     const availableStock = prod?.stock ?? 0;
                     const totalCommittedUnits = cart
                       .filter((i) => i.productId === item.productId)
@@ -4404,7 +4876,8 @@ export const POSRegister: React.FC = () => {
                         (s, i) => s + i.quantity * (i.multiplier || 1),
                         0,
                       );
-                    const isNegative = totalCommittedUnits > availableStock;
+                    const isNegative =
+                      tracksInventory && totalCommittedUnits > availableStock;
 
                     return (
                       <tr
@@ -4426,6 +4899,19 @@ export const POSRegister: React.FC = () => {
                               </span>
                             )}
                           </div>
+                          {item.addons && item.addons.length > 0 && (
+                            <div className="space-y-0.5 mt-1 pl-2 border-l-2 border-sky-300 dark:border-sky-700">
+                              {item.addons.map((ad, adIdx) => (
+                                <div
+                                  key={adIdx}
+                                  className="text-[11px] text-sky-700 dark:text-sky-400"
+                                >
+                                  + {ad.quantity > 1 ? `${ad.quantity}x ` : ""}{ad.name}{" "}
+                                  ({ad.priceUsd > 0 ? `+${formatMoneyUSD(ad.priceUsd * ad.quantity)}` : "Sin costo"})
+                                </div>
+                              ))}
+                            </div>
+                          )}
                           {isNegative && (
                             <div className="flex items-center gap-1 mt-0.5">
                               <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.2 rounded border border-amber-200 dark:border-amber-800">
@@ -5036,14 +5522,15 @@ export const POSRegister: React.FC = () => {
                   </button>
                   <input
                     type="number"
-                    min="1"
+                    min="0.001"
+                    step="any"
                     value={presentationQty}
                     onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      setPresentationQty(isNaN(val) ? 1 : Math.max(1, val));
+                      const val = parseFloat(e.target.value);
+                      setPresentationQty(isNaN(val) ? 0 : Math.max(0, val));
                       setPresentationModalError(null);
                     }}
-                    className="w-16 h-8 text-center text-xs font-bold font-mono border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
+                    className="w-20 h-8 text-center text-xs font-bold font-mono border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
                   />
                   <button
                     type="button"
@@ -5239,6 +5726,112 @@ export const POSRegister: React.FC = () => {
           }
         }}
       />
+      <Modal
+        isOpen={qtyPromptState !== null}
+        onClose={() => {
+          setQtyPromptState(null);
+          setQtyPromptError(null);
+        }}
+        title="Ingresar Peso / Cantidad"
+        subtitle={
+          qtyPromptState
+            ? `${qtyPromptState.product.name}${qtyPromptState.presentation ? ` (${qtyPromptState.presentation.name})` : qtyPromptState.product.unitOfMeasure ? ` (${qtyPromptState.product.unitOfMeasure})` : ""}`
+            : ""
+        }
+        size="sm"
+      >
+        {qtyPromptState && (() => {
+          const { product: qProd, presentation: qPres } = qtyPromptState;
+          const unitLabel =
+            qPres?.name || qProd.unitOfMeasure || "Unidad";
+          const unitPriceUsd =
+            qPres?.basePrice !== null && qPres?.basePrice !== undefined
+              ? qPres.basePrice
+              : Number((qProd.priceUSD * (qPres?.multiplier || 1)).toFixed(4));
+          const parsedQty = parseFloat(qtyPromptInput);
+          const previewTotal =
+            !isNaN(parsedQty) && parsedQty > 0
+              ? Number((unitPriceUsd * parsedQty).toFixed(2))
+              : 0;
+
+          const confirmQtyPrompt = (e: React.FormEvent) => {
+            e.preventDefault();
+            if (isNaN(parsedQty) || parsedQty <= 0) {
+              setQtyPromptError("Ingrese una cantidad o peso mayor a 0.");
+              return;
+            }
+            const finalQty = Number(parsedQty.toFixed(3));
+            setQtyPromptState(null);
+            setQtyPromptError(null);
+            if (qProd.addons && qProd.addons.length > 0) {
+              setPendingAddonsPres(qPres);
+              setPendingAddonsQty(finalQty);
+              setAddonsModalProduct(qProd);
+            } else {
+              addPresentationToCart(qProd, qPres, finalQty);
+            }
+          };
+
+          return (
+            <form onSubmit={confirmQtyPrompt} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1">
+                  Cantidad / Peso en {unitLabel} *
+                </label>
+                <input
+                  type="number"
+                  step="0.001"
+                  min="0.001"
+                  autoFocus
+                  onFocus={(e) => e.target.select()}
+                  value={qtyPromptInput}
+                  onChange={(e) => {
+                    setQtyPromptInput(e.target.value);
+                    setQtyPromptError(null);
+                  }}
+                  className="w-full h-11 px-3 text-lg font-bold font-mono text-center border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  placeholder="Ej. 0.450 o 1.5"
+                />
+                {qtyPromptError && (
+                  <p className="text-xs text-red-600 mt-1">{qtyPromptError}</p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700">
+                <span className="text-neutral-600 dark:text-neutral-400">
+                  Precio ({unitLabel}):{" "}
+                  <strong className="font-mono text-neutral-900 dark:text-neutral-100">
+                    {formatMoneyUSD(unitPriceUsd)}
+                  </strong>
+                </span>
+                <span className="text-neutral-600 dark:text-neutral-400">
+                  Subtotal:{" "}
+                  <strong className="font-mono text-sky-600 dark:text-sky-400">
+                    {formatMoneyUSD(previewTotal)}
+                  </strong>
+                </span>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setQtyPromptState(null);
+                    setQtyPromptError(null);
+                  }}
+                >
+                  Cancelar
+                </Button>
+                <Button type="submit" size="sm">
+                  Agregar al Carrito
+                </Button>
+              </div>
+            </form>
+          );
+        })()}
+      </Modal>
       <ProductAddonsSelectModal
         isOpen={addonsModalProduct !== null}
         onClose={() => setAddonsModalProduct(null)}

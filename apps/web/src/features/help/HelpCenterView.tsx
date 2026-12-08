@@ -90,7 +90,7 @@ export const HelpCenterView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Manual_Usuario_ERO_ERP_${now.toISOString().slice(0, 10)}.md`;
+    a.download = `Manual_Usuario_AUREO_ERP_${now.toISOString().slice(0, 10)}.md`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -557,10 +557,10 @@ export const HelpCenterView: React.FC = () => {
       <PdfViewerModal
         isOpen={isPdfModalOpen}
         onClose={() => setIsPdfModalOpen(false)}
-        title="Manual Oficial de Usuario - ERO ERP VE"
+        title="Manual Oficial de Usuario - AUREO ERP"
         subtitle="Guía operativa por módulos, glosario de banderas, reglas de negocio y contabilidad VEN-NIF"
         endpoint="/api/reports/user-manual/pdf"
-        filename={`Manual_Usuario_ERO_ERP_${new Date().toISOString().slice(0, 10)}.pdf`}
+        filename={`Manual_Usuario_AUREO_ERP_${new Date().toISOString().slice(0, 10)}.pdf`}
         token={token}
       />
     </div>

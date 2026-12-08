@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { useAuthStore, isSuperAdminRole } from "../../stores/authStore";
 import { PaymentMethod, PaymentMethodInput } from "@ero/shared";
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
+import { CasheaConfigModal } from './CasheaConfigModal';
 
 interface PaymentMethodsConfigViewProps {
   embedded?: boolean;
@@ -62,6 +63,7 @@ export const PaymentMethodsConfigView: React.FC<
 
   // Modal de Crear / Editar
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCasheaModalOpen, setIsCasheaModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -360,16 +362,28 @@ export const PaymentMethodsConfigView: React.FC<
               Actualizar
             </Button>
             {canWrite && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleOpenCreate}
-                className="flex items-center gap-2 border-[#007BFF] dark:border-[#3D91FF] rounded-lg bg-blue-50 dark:bg-blue-600/30 hover:bg-border-blue-600 dark:hover:border-blue-500 text-xs"
-                title="Nuevo Medio de Pago"
-              >
-                <Plus className="w-3.5 h-3.5 mr-1.5 text-blue-600 dark:blue-500" />
-                Nuevo Medio de Pago
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsCasheaModalOpen(true)}
+                  className="text-xs border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                  title="Configurar Integración API de Cashea"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5" />
+                  API Cashea
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleOpenCreate}
+                  className="flex items-center gap-2 border-[#007BFF] dark:border-[#3D91FF] rounded-lg bg-blue-50 dark:bg-blue-600/30 hover:bg-border-blue-600 dark:hover:border-blue-500 text-xs"
+                  title="Nuevo Medio de Pago"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1.5 text-blue-600 dark:blue-500" />
+                  Nuevo Medio de Pago
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -402,16 +416,28 @@ export const PaymentMethodsConfigView: React.FC<
               Actualizar
             </Button>
             {canWrite && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleOpenCreate}
-                className="flex items-center gap-2 border-[#007BFF] dark:border-[#3D91FF] rounded-lg bg-blue-50 dark:bg-blue-600/30 hover:bg-border-blue-600 dark:hover:border-blue-500 text-xs"
-                title="Nuevo Medio de Pago"
-              >
-                <Plus className="w-3.5 h-3.5 mr-1.5 text-blue-600 dark:blue-500" />
-                Nuevo Medio de Pago
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsCasheaModalOpen(true)}
+                  className="text-xs border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                  title="Configurar Integración API de Cashea"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5" />
+                  API Cashea
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleOpenCreate}
+                  className="flex items-center gap-2 border-[#007BFF] dark:border-[#3D91FF] rounded-lg bg-blue-50 dark:bg-blue-600/30 hover:bg-border-blue-600 dark:hover:border-blue-500 text-xs"
+                  title="Nuevo Medio de Pago"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1.5 text-blue-600 dark:blue-500" />
+                  Nuevo Medio de Pago
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -716,15 +742,29 @@ export const PaymentMethodsConfigView: React.FC<
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       {canWrite ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleOpenEdit(m)}
-                          className="h-7 px-2 text-xs"
-                        >
-                          <Edit2 className="w-3 h-3 mr-1 text-neutral-600 dark:text-neutral-300" />
-                          Editar
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5">
+                          {m.code.toUpperCase() === "CASHEA" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setIsCasheaModalOpen(true)}
+                              className="h-7 px-2 text-xs border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300"
+                              title="Configurar credenciales API de Cashea"
+                            >
+                              <SlidersHorizontal className="w-3 h-3 mr-1" />
+                              API
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleOpenEdit(m)}
+                            className="h-7 px-2 text-xs"
+                          >
+                            <Edit2 className="w-3 h-3 mr-1 text-neutral-600 dark:text-neutral-300" />
+                            Editar
+                          </Button>
+                        </div>
                       ) : (
                         <span className="text-neutral-400 text-[11px]">-</span>
                       )}
@@ -994,6 +1034,11 @@ export const PaymentMethodsConfigView: React.FC<
           </div>
         </form>
       </Modal>
+
+      <CasheaConfigModal
+        isOpen={isCasheaModalOpen}
+        onClose={() => setIsCasheaModalOpen(false)}
+      />
     </div>
   );
 };

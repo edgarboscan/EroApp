@@ -222,7 +222,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
         <div className="flex items-center justify-between w-full text-xs text-neutral-500 dark:text-neutral-400">
           <span className="flex items-center gap-1.5 text-[11px]">
             <span className="w-2 h-2 rounded-full bg-[#28A745] dark:bg-[#4ADE80] shrink-0" />
-            <span>Documento Oficial Certificado ERO ERP VE</span>
+            <span>Documento Oficial Certificado AUREO ERP</span>
           </span>
           <Button variant="outline" size="sm" onClick={handleClose}>
             Cerrar (Esc)

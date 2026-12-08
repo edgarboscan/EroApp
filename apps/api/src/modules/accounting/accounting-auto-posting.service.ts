@@ -570,12 +570,33 @@ export class AccountingAutoPostingService {
       });
     }
 
+    if (inv.delivery_fee_mode === 'INCLUDED_IN_INVOICE' && Number(inv.delivery_fee_usd || 0) > 0) {
+      const deliveryFeeVes = Number((Number(inv.delivery_fee_usd) * rate).toFixed(2));
+      const deliveryAcc = accRevExempt || accRev;
+      if (deliveryFeeVes > 0 && deliveryAcc) {
+        salesLines.push({
+          accountId: deliveryAcc.id,
+          description: `Cargo por Servicio Delivery Fact. ${inv.invoice_number}`,
+          debitVes: 0,
+          creditVes: deliveryFeeVes,
+          referenceDoc: inv.invoice_number,
+        });
+      }
+    }
+
     // DÉBITOS / DEBE: Medios de Cobro o CxC
     let paidAmountVes = 0;
 
     for (const p of paymentRows) {
       const pMethod = p.method || p.payment_method;
-      const totalLineVes = Number(p.amount_ves || (Number(p.amount_usd || 0) * (Number(p.exchange_rate) || rate)).toFixed(2));
+      const payUsd = Number(p.amount_usd || 0);
+      const payRate = Number(p.exchange_rate) || rate;
+      // Si el cobro se registró en una fecha posterior con otra tasa BCV (ej. abono CxC),
+      // para cuadrar el asiento de la factura en su fecha de emisión se valora al tipo de cambio de la factura.
+      const totalLineVes =
+        payUsd > 0 && Math.abs(payRate - rate) > 0.0001
+          ? Number((payUsd * rate).toFixed(2))
+          : Number(p.amount_ves || (payUsd * rate).toFixed(2));
       paidAmountVes += totalLineVes;
 
       let targetAcc = accCashVes;
@@ -1312,29 +1333,46 @@ export class AccountingAutoPostingService {
   static async getStatus(companyId: string) {
     const settings = await this.getSettings(companyId);
 
-    // Contar documentos pendientes de contabilización
-    const [salesPending]: any = await pool.query(
-      `SELECT COUNT(*) as count FROM sales_invoices i
+    const lockedPeriodJoin = (dateCol: string) => `
+      LEFT JOIN accounting_fiscal_years fy ON fy.company_id = b.company_id AND fy.year = YEAR(${dateCol})
+      LEFT JOIN accounting_fiscal_periods fp ON fp.fiscal_year_id = fy.id AND fp.month = MONTH(${dateCol})
+    `;
+
+    // Contar documentos pendientes de contabilización (separando períodos abiertos vs bloqueados)
+    const [salesRows]: any = await pool.query(
+      `SELECT
+         SUM(CASE WHEN COALESCE(fp.status, 'OPEN') != 'LOCKED' THEN 1 ELSE 0 END) as open_count,
+         SUM(CASE WHEN fp.status = 'LOCKED' THEN 1 ELSE 0 END) as locked_count
+       FROM sales_invoices i
        INNER JOIN branches b ON i.branch_id = b.id
+       ${lockedPeriodJoin('i.invoice_date')}
        LEFT JOIN accounting_journal_entries e ON e.company_id = b.company_id 
          AND e.origin_type = 'SALE_INVOICE' AND e.origin_id = i.id AND e.status != 'ANNULLED'
        WHERE b.company_id = ? AND i.status != 'ANNULLED' AND e.id IS NULL`,
       [companyId]
     );
 
-    const [purchasesPending]: any = await pool.query(
-      `SELECT COUNT(*) as count FROM purchase_invoices pi
+    const [purchasesRows]: any = await pool.query(
+      `SELECT
+         SUM(CASE WHEN COALESCE(fp.status, 'OPEN') != 'LOCKED' THEN 1 ELSE 0 END) as open_count,
+         SUM(CASE WHEN fp.status = 'LOCKED' THEN 1 ELSE 0 END) as locked_count
+       FROM purchase_invoices pi
        INNER JOIN branches b ON pi.branch_id = b.id
+       ${lockedPeriodJoin('pi.invoice_date')}
        LEFT JOIN accounting_journal_entries e ON e.company_id = b.company_id 
          AND e.origin_type = 'PURCHASE_INVOICE' AND e.origin_id = pi.id AND e.status != 'ANNULLED'
        WHERE b.company_id = ? AND pi.status != 'ANNULLED' AND e.id IS NULL`,
       [companyId]
     );
 
-    const [payablesPending]: any = await pool.query(
-      `SELECT COUNT(*) as count FROM purchase_payments pp
+    const [payablesRows]: any = await pool.query(
+      `SELECT
+         SUM(CASE WHEN COALESCE(fp.status, 'OPEN') != 'LOCKED' THEN 1 ELSE 0 END) as open_count,
+         SUM(CASE WHEN fp.status = 'LOCKED' THEN 1 ELSE 0 END) as locked_count
+       FROM purchase_payments pp
        INNER JOIN payables p ON pp.payable_id = p.id
        INNER JOIN branches b ON p.branch_id = b.id
+       ${lockedPeriodJoin('pp.created_at')}
        LEFT JOIN accounting_journal_entries e ON e.company_id = b.company_id 
          AND e.origin_type = 'AP_PAYMENT' AND e.origin_id = pp.id AND e.status != 'ANNULLED'
        WHERE b.company_id = ? AND e.id IS NULL`,
@@ -1350,15 +1388,29 @@ export class AccountingAutoPostingService {
       [companyId]
     );
 
+    const [totalDraft]: any = await pool.query(
+      `SELECT COUNT(*) as count
+       FROM accounting_journal_entries 
+       WHERE company_id = ? AND status = 'DRAFT'`,
+      [companyId]
+    );
+
+    const lockedPendingCount =
+      Number(salesRows[0]?.locked_count || 0) +
+      Number(purchasesRows[0]?.locked_count || 0) +
+      Number(payablesRows[0]?.locked_count || 0);
+
     return {
       settings,
       stats: {
         totalPostedEntries: Number(totalPosted[0]?.count || 0),
+        totalDraftEntries: Number(totalDraft[0]?.count || 0),
         totalPostedVes: Number(totalPosted[0]?.total_ves || 0),
         totalPostedUsd: Number(totalPosted[0]?.total_usd || 0),
-        pendingSalesInvoices: Number(salesPending[0]?.count || 0),
-        pendingPurchaseInvoices: Number(purchasesPending[0]?.count || 0),
-        pendingPayablePayments: Number(payablesPending[0]?.count || 0),
+        pendingSalesInvoices: Number(salesRows[0]?.open_count || 0),
+        pendingPurchaseInvoices: Number(purchasesRows[0]?.open_count || 0),
+        pendingPayablePayments: Number(payablesRows[0]?.open_count || 0),
+        lockedPendingCount,
       },
     };
   }
@@ -1367,9 +1419,10 @@ export class AccountingAutoPostingService {
     companyId: string,
     userId: string,
     filter: BatchPostingInput
-  ): Promise<{ processed: number; posted: number; errors: number; details: string[] }> {
+  ): Promise<{ processed: number; posted: number; skipped: number; errors: number; details: string[] }> {
     let processed = 0;
     let posted = 0;
+    let skipped = 0;
     let errors = 0;
     const details: string[] = [];
 
@@ -1388,11 +1441,16 @@ export class AccountingAutoPostingService {
       for (const s of sales) {
         processed++;
         try {
-          await withTransaction(async (conn) => {
-            await this.postSaleInvoice(conn, s.id, userId);
+          const result = await withTransaction(async (conn) => {
+            return await this.postSaleInvoice(conn, s.id, userId);
           });
-          posted++;
-          details.push(`Factura de Venta ${s.invoice_number} contabilizada exitosamente`);
+          if (result?.salesEntryId || result?.costEntryId) {
+            posted++;
+            details.push(`Factura de Venta ${s.invoice_number} contabilizada exitosamente`);
+          } else {
+            skipped++;
+            details.push(`Factura de Venta ${s.invoice_number} omitida (período fiscal bloqueado/cerrado, módulo desactivado o faltan cuentas)`);
+          }
         } catch (err: any) {
           errors++;
           details.push(`Error en Factura ${s.invoice_number}: ${err.message}`);
@@ -1415,11 +1473,16 @@ export class AccountingAutoPostingService {
       for (const p of purchases) {
         processed++;
         try {
-          await withTransaction(async (conn) => {
-            await this.postPurchaseInvoice(conn, p.id, userId);
+          const result = await withTransaction(async (conn) => {
+            return await this.postPurchaseInvoice(conn, p.id, userId);
           });
-          posted++;
-          details.push(`Factura de Compra ${p.invoice_number} contabilizada exitosamente`);
+          if (result?.entryId) {
+            posted++;
+            details.push(`Factura de Compra ${p.invoice_number} contabilizada exitosamente`);
+          } else {
+            skipped++;
+            details.push(`Factura de Compra ${p.invoice_number} omitida (período fiscal bloqueado/cerrado, módulo desactivado o faltan cuentas)`);
+          }
         } catch (err: any) {
           errors++;
           details.push(`Error en Compra ${p.invoice_number}: ${err.message}`);
@@ -1443,11 +1506,16 @@ export class AccountingAutoPostingService {
       for (const pay of payments) {
         processed++;
         try {
-          await withTransaction(async (conn) => {
-            await this.postPayablePayment(conn, pay.id, userId);
+          const result = await withTransaction(async (conn) => {
+            return await this.postPayablePayment(conn, pay.id, userId);
           });
-          posted++;
-          details.push(`Pago CxP Ref: ${pay.reference_number || pay.id} contabilizado exitosamente`);
+          if (result?.entryId) {
+            posted++;
+            details.push(`Pago CxP Ref: ${pay.reference_number || pay.id} contabilizado exitosamente`);
+          } else {
+            skipped++;
+            details.push(`Pago CxP Ref: ${pay.reference_number || pay.id} omitido (período fiscal bloqueado/cerrado, módulo desactivado o faltan cuentas)`);
+          }
         } catch (err: any) {
           errors++;
           details.push(`Error en Pago CxP ${pay.id}: ${err.message}`);
@@ -1477,8 +1545,8 @@ export class AccountingAutoPostingService {
       for (const wl of wasteLogs) {
         processed++;
         try {
-          await withTransaction(async (conn) => {
-            await this.postInventoryWaste(conn, {
+          const result = await withTransaction(async (conn) => {
+            return await this.postInventoryWaste(conn, {
               companyId,
               branchId: wl.branch_id,
               userId,
@@ -1489,8 +1557,13 @@ export class AccountingAutoPostingService {
               referenceDoc: wl.order_number || 'MERMA',
             });
           });
-          posted++;
-          details.push(`Merma ${wl.product_name} contabilizada exitosamente`);
+          if (result?.entryId) {
+            posted++;
+            details.push(`Merma ${wl.product_name} contabilizada exitosamente`);
+          } else {
+            skipped++;
+            details.push(`Merma ${wl.product_name} omitida (período fiscal bloqueado/cerrado o módulo desactivado)`);
+          }
         } catch (err: any) {
           errors++;
           details.push(`Error en Merma ${wl.product_name}: ${err.message}`);
@@ -1498,7 +1571,11 @@ export class AccountingAutoPostingService {
       }
     }
 
-    return { processed, posted, errors, details };
+    if (processed === 0) {
+      details.push('No se encontraron documentos pendientes por contabilizar para los filtros seleccionados.');
+    }
+
+    return { processed, posted, skipped, errors, details };
   }
 
   // ==========================================================================

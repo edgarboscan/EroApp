@@ -889,6 +889,7 @@ export class ConfigService {
           requireApprovalNegativeStock: Boolean(r.require_approval_negative_stock !== undefined ? r.require_approval_negative_stock : 1),
           retentionPeriodYears: Number(r.retention_period_years),
           compositeCostSource: (r.composite_cost_source === 'SALE_PRICE' ? 'SALE_PRICE' : 'COST_PRICE') as 'COST_PRICE' | 'SALE_PRICE',
+          showRawMaterialsInPos: Boolean(r.show_raw_materials_in_pos !== undefined ? r.show_raw_materials_in_pos : 0),
         };
       }
     } catch {
@@ -910,6 +911,7 @@ export class ConfigService {
       requireApprovalNegativeStock: true,
       retentionPeriodYears: 5,
       compositeCostSource: 'COST_PRICE' as const,
+      showRawMaterialsInPos: false,
     };
   }
 
@@ -924,8 +926,9 @@ export class ConfigService {
            id, company_id, branch_id, allow_credit_sales, require_approval_discount,
            max_discount_allowed, pos_invoice_mode, sales_invoice_mode, tax_affects_final_price,
            enforce_credit_limit, require_approval_credit_exceeded, allow_negative_stock,
-           require_approval_negative_stock, retention_period_years, composite_cost_source
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           require_approval_negative_stock, retention_period_years, composite_cost_source,
+           show_raw_materials_in_pos
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            allow_credit_sales = VALUES(allow_credit_sales),
            require_approval_discount = VALUES(require_approval_discount),
@@ -938,7 +941,8 @@ export class ConfigService {
            allow_negative_stock = VALUES(allow_negative_stock),
            require_approval_negative_stock = VALUES(require_approval_negative_stock),
            retention_period_years = VALUES(retention_period_years),
-           composite_cost_source = VALUES(composite_cost_source)`,
+           composite_cost_source = VALUES(composite_cost_source),
+           show_raw_materials_in_pos = VALUES(show_raw_materials_in_pos)`,
         [
           id,
           companyId,
@@ -955,6 +959,7 @@ export class ConfigService {
           input.requireApprovalNegativeStock ? 1 : 0,
           input.retentionPeriodYears,
           input.compositeCostSource || 'COST_PRICE',
+          input.showRawMaterialsInPos ? 1 : 0,
         ]
       );
     } catch {

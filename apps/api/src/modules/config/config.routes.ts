@@ -9,9 +9,11 @@ import {
   updateWarehouseSchema,
   updateBusinessRulesSchema,
   paymentMethodSchema,
+  casheaConfigSchema,
   isSuperAdminRole,
 } from '@ero/shared';
 import { ConfigService } from './config.service';
+import { CasheaService } from './cashea.service';
 import { BcvService } from './bcv.service';
 import { POSService } from '../pos/pos.service';
 import { authenticate, AppEnv } from '../../middleware/auth';
@@ -722,6 +724,46 @@ configRouter.post('/database/initialize-company', authenticate, async (c) => {
     }, 201);
   } catch (error: any) {
     return c.json({ success: false, error: { code: 'COMPANY_INIT_FAILED', message: error.message } }, 400);
+  }
+});
+
+// ==========================================
+// Integración API Cashea
+// ==========================================
+configRouter.get('/cashea', authenticate, authorize('config', 'read'), async (c) => {
+  const user = c.get('user');
+  try {
+    const data = await CasheaService.getConfig(user.companyId);
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'CASHEA_CONFIG_FETCH_FAILED', message: error.message } }, 500);
+  }
+});
+
+configRouter.put(
+  '/cashea',
+  authenticate,
+  authorize(['config.update', 'config.write']),
+  zValidator('json', casheaConfigSchema),
+  async (c) => {
+    const user = c.get('user');
+    const body = c.req.valid('json');
+    try {
+      const data = await CasheaService.upsertConfig(user.companyId, body);
+      return c.json({ success: true, data });
+    } catch (error: any) {
+      return c.json({ success: false, error: { code: 'CASHEA_CONFIG_UPDATE_FAILED', message: error.message } }, 400);
+    }
+  }
+);
+
+configRouter.post('/cashea/test', authenticate, authorize(['config.update', 'config.write', 'config.read']), async (c) => {
+  const user = c.get('user');
+  try {
+    const data = await CasheaService.testConnection(user.companyId);
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'CASHEA_TEST_FAILED', message: error.message } }, 400);
   }
 });
 

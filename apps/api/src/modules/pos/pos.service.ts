@@ -1570,8 +1570,11 @@ export class POSService {
           id, branch_id, warehouse_id, customer_id, user_id, shift_id,
           invoice_number, control_number, invoice_mode, currency, exchange_rate,
           base_exempt_amount, base_taxable_amount, tax_amount, igtf_amount,
-          discount_amount, total_amount, is_credit, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAID')`,
+          discount_amount, total_amount, is_credit,
+          fulfillment_type, delivery_address, delivery_phone, delivery_driver_name, delivery_notes,
+          delivery_fee_mode, delivery_fee_usd,
+          status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAID')`,
         [
           invoiceId,
           payload.branchId,
@@ -1591,6 +1594,13 @@ export class POSService {
           payload.discountTotalAmount,
           payload.finalTotalAmount,
           payload.isCredit ? 1 : 0,
+          payload.fulfillmentType || 'IN_STORE',
+          payload.deliveryAddress?.trim() || null,
+          payload.deliveryPhone?.trim() || null,
+          payload.deliveryDriverName?.trim() || null,
+          payload.deliveryNotes?.trim() || null,
+          payload.fulfillmentType === 'DELIVERY' ? (payload.deliveryFeeMode || 'NONE') : 'NONE',
+          payload.fulfillmentType === 'DELIVERY' ? Number(payload.deliveryFeeUsd || 0) : 0,
         ]
       );
 
@@ -1712,6 +1722,13 @@ export class POSService {
         totalAmountVES: Number((payload.finalTotalAmount * payload.exchangeRate).toFixed(2)),
         exchangeRate: payload.exchangeRate,
         issuedAt: new Date().toISOString(),
+        fulfillmentType: payload.fulfillmentType || 'IN_STORE',
+        deliveryAddress: payload.deliveryAddress?.trim() || undefined,
+        deliveryPhone: payload.deliveryPhone?.trim() || undefined,
+        deliveryDriverName: payload.deliveryDriverName?.trim() || undefined,
+        deliveryNotes: payload.deliveryNotes?.trim() || undefined,
+        deliveryFeeMode: payload.fulfillmentType === 'DELIVERY' ? (payload.deliveryFeeMode || 'NONE') : 'NONE',
+        deliveryFeeUsd: payload.fulfillmentType === 'DELIVERY' ? Number(payload.deliveryFeeUsd || 0) : 0,
         items: payload.items,
         payments: payload.payments,
       };

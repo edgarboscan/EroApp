@@ -79,9 +79,9 @@ export const EmailReportModal: React.FC<EmailReportModalProps> = ({
       setRecipientName(defaultRecipientName);
     }
 
-    setSubject(`Documento Oficial: ${reportTitle} - ERO ERP`);
+    setSubject(`Documento Oficial: ${reportTitle} - AUREO ERP`);
     setMessage(
-      `Estimado cliente/proveedor,\n\nLe hacemos entrega del documento oficial "${reportTitle}" emitido desde nuestro sistema administrativo ERO ERP.\n\nQuedamos a su completa disposición para cualquier información adicional.`
+      `Estimado cliente/proveedor,\n\nLe hacemos entrega del documento oficial "${reportTitle}" emitido desde nuestro sistema administrativo AUREO ERP.\n\nQuedamos a su completa disposición para cualquier información adicional.`
     );
 
     // Consultar estado SMTP

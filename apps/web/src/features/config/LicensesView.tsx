@@ -1786,7 +1786,7 @@ export const LicensesView: React.FC = () => {
           </p>
 
           {/* 1. Costos Base */}
-          <div className="space-y-3 p-3.5  rounded-lg border border-neutral-200 dark:border-neutral-700">
+          <div className="space-y-3 p-3.5 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <h4 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-1.5">
               <DollarSign className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Costos Base por Tipo de Licencia</span>
@@ -2148,6 +2148,7 @@ export const LicensesView: React.FC = () => {
       {/* Modal de Configuración del Tarifario Global (Super Administrador) */}
       <Modal
         isOpen={showPricingModal && isSuperAdmin}
+        size='4xl'
         onClose={() => setShowPricingModal(false)}
         title="Tarifario Global de Licenciamiento (Super Administrador)"
       >
@@ -2157,7 +2158,7 @@ export const LicensesView: React.FC = () => {
           </p>
 
           {/* 1. Costos Base */}
-          <div className="space-y-3 p-3.5 bg-neutral-50 dark:bg-neutral-850 rounded-lg border border-neutral-200 dark:border-neutral-700">
+          <div className="space-y-3 p-3.5 dark:bg-neutral-850 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <h4 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-1.5">
               <DollarSign className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Costos Base por Tipo de Licencia</span>
@@ -2211,7 +2212,7 @@ export const LicensesView: React.FC = () => {
           </div>
 
           {/* 2. Capacidad de Usuarios */}
-          <div className="space-y-3 p-3.5 bg-neutral-50 dark:bg-neutral-850 rounded-lg border border-neutral-200 dark:border-neutral-700">
+          <div className="space-y-3 p-3.5 dark:bg-neutral-850 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <h4 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
               <span>Tarifas por Usuarios Concurrentes</span>
@@ -2297,7 +2298,7 @@ export const LicensesView: React.FC = () => {
           </div>
 
           {/* 3. Capacidad de Sucursales */}
-          <div className="space-y-3 p-3.5 bg-neutral-50 dark:bg-neutral-850 rounded-lg border border-neutral-200 dark:border-neutral-700">
+          <div className="space-y-3 p-3.5 dark:bg-neutral-850 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <h4 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-1.5">
               <GitBranch className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
               <span>Tarifas por Sucursales Autorizadas</span>
@@ -2383,7 +2384,7 @@ export const LicensesView: React.FC = () => {
           </div>
 
           {/* 4. Soporte Técnico */}
-          <div className="space-y-3 p-3.5 bg-neutral-50 dark:bg-neutral-850 rounded-lg border border-neutral-200 dark:border-neutral-700">
+          <div className="space-y-3 p-3.5 dark:bg-neutral-850 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <h4 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-1.5">
               <Shield className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
               <span>Póliza de Soporte Técnico & Actualizaciones</span>
@@ -2415,7 +2416,7 @@ export const LicensesView: React.FC = () => {
           </div>
 
           {/* 5. Módulos Especializados */}
-          <div className="space-y-3 p-3.5 bg-neutral-50 dark:bg-neutral-850 rounded-lg border border-neutral-200 dark:border-neutral-700">
+          <div className="space-y-3 p-3.5 dark:bg-neutral-850 rounded-lg border border-neutral-200 dark:border-neutral-700">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
               <h4 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />

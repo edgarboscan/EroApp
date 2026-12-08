@@ -1047,14 +1047,16 @@ export const MainLayout: React.FC = () => {
           {/* Brand Header */}
           <div className="flex items-center justify-between h-16 px-5 border-b border-neutral-800">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-[#007BFF] dark:bg-[#3D91FF] flex items-center justify-center text-white font-bold text-base shadow-xs">
-                E
-              </div>
+              <img
+                src="/logo-icon.webp"
+                alt="AUREO ERP"
+                className="w-8 h-8 rounded-lg object-cover shadow-xs"
+              />
               <div>
                 <h1 className="text-sm font-bold text-white tracking-wide">
-                  ERO ERP
+                  AUREO ERP
                 </h1>
-                <span className="text-[10px] text-sky-400 font-medium">
+                <span className="text-[10px] text-amber-400 font-medium">
                   Enterprise Edition
                 </span>
               </div>

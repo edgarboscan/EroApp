@@ -410,13 +410,14 @@ export const LoginView: React.FC = () => {
           {/* Brand Header */}
           <div className="flex items-center justify-between mb-8">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-sky-700 flex items-center justify-center text-white font-black text-lg tracking-wider shadow-sm">
-                E
-              </div>
+              <img
+                src="/logo.webp"
+                alt="AUREO ERP"
+                className="w-10 h-10 rounded-lg object-cover shadow-sm"
+              />
               <div className="text-left">
                 <span className="text-lg font-bold tracking-tight text-neutral-900 dark:text-neutral-100 leading-tight block">
-                  
-                  ERO ERP VE
+                  AUREO ERP
                 </span>
                 <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 tracking-wide block">
                   Gestión Fiscal & Comercial Homologada

@@ -3,6 +3,7 @@ import { serve } from '@hono/node-server';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import { prettyJSON } from 'hono/pretty-json';
+import { auditMiddleware } from './middleware/audit';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
@@ -53,11 +54,12 @@ app.use('*', logger());
 app.use('*', prettyJSON());
 app.use('*', cors({
   origin: process.env.CORS_ORIGIN || '*',
-  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowHeaders: ['Content-Type', 'Authorization', 'X-Branch-Id', 'X-Warehouse-Id', 'Idempotency-Key'],
   exposeHeaders: ['Content-Length', 'Content-Disposition'],
   credentials: true,
 }));
+app.use('/api/*', auditMiddleware);
 
 // Health Check
 app.get('/health', (c) => {

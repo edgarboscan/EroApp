@@ -104,6 +104,7 @@ export const updateBusinessRulesSchema = z.object({
   requireApprovalNegativeStock: z.boolean().default(true),
   retentionPeriodYears: z.number().int().min(5, 'El período mínimo de auditoría fiscal es de 5 años').default(5),
   compositeCostSource: z.enum(['COST_PRICE', 'SALE_PRICE']).default('COST_PRICE'),
+  showRawMaterialsInPos: z.boolean().default(false),
 });
 
 export type UpdateBusinessRulesInput = z.infer<typeof updateBusinessRulesSchema>;
@@ -301,4 +302,50 @@ export const updateUserSchema = createUserSchema.partial().extend({
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+
+// ==========================================
+// 8. Integración API de Cashea (BNPL)
+// ==========================================
+export const casheaConfigSchema = z.object({
+  isEnabled: z.boolean().default(false),
+  environment: z.enum(['SANDBOX', 'PRODUCTION']).default('SANDBOX'),
+  apiBaseUrl: z.string().url('La URL base de la API debe ser válida').default('https://api.cashea.app'),
+  apiKey: z.string().max(255).optional().nullable(),
+  apiSecret: z.string().max(255).optional().nullable(),
+  storeId: z.string().max(100).optional().nullable(),
+  branchCode: z.string().max(100).optional().nullable(),
+  webhookSecret: z.string().max(255).optional().nullable(),
+  minAmountUsd: z.number().min(0).default(10),
+  downPaymentPercent: z.number().min(0).max(100).default(60),
+  installmentsCount: z.number().int().min(1).max(24).default(3),
+  autoConfirmOnPos: z.boolean().default(true),
+});
+
+export type CasheaConfigInput = z.infer<typeof casheaConfigSchema>;
+
+export interface CasheaConfigPublic {
+  isEnabled: boolean;
+  environment: 'SANDBOX' | 'PRODUCTION';
+  apiBaseUrl: string;
+  apiKey: string | null;
+  hasApiSecret: boolean;
+  storeId: string | null;
+  branchCode: string | null;
+  hasWebhookSecret: boolean;
+  minAmountUsd: number;
+  downPaymentPercent: number;
+  installmentsCount: number;
+  autoConfirmOnPos: boolean;
+}
+
+export const casheaVerifyOrderSchema = z.object({
+  branchId: z.string().uuid().optional().nullable(),
+  amountUsd: z.number().positive('El monto en USD debe ser mayor a 0'),
+  customerDocument: z.string().min(4, 'La cédula o RIF del cliente es obligatoria').max(30),
+  customerPhone: z.string().max(30).optional().nullable(),
+  externalOrderCode: z.string().max(120).optional().nullable(),
+});
+
+export type CasheaVerifyOrderInput = z.infer<typeof casheaVerifyOrderSchema>;
+
 
