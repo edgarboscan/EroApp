@@ -1192,18 +1192,29 @@ export const UsersAndRolesView: React.FC = () => {
           ? permissions.map((p) => p.key)
           : [];
 
-    if (permsToImport.length === 0) {
+    const isModAllowed = (mod: string) => {
+      const allowedModules = license?.modulesAllowed || [];
+      if (allowedModules.length === 0) return true;
+      if (allowedModules.includes("*")) return true;
+      return allowedModules.includes(mod) || mod === "config";
+    };
+
+    const filteredPermsToImport = permsToImport.filter((p) =>
+      isModAllowed(p.split(".")[0]),
+    );
+
+    if (filteredPermsToImport.length === 0) {
       toast.warning(`El rol "${sourceRole.name}" no tiene permisos asignados.`);
       return;
     }
 
     if (mode === "replace") {
-      setRoleSelectedPerms(permsToImport);
+      setRoleSelectedPerms(filteredPermsToImport);
       toast.success(
-        `Se importaron y reemplazaron ${permsToImport.length} permisos del rol "${sourceRole.name}".`
+        `Se importaron y reemplazaron ${filteredPermsToImport.length} permisos del rol "${sourceRole.name}".`
       );
     } else {
-      const merged = Array.from(new Set([...roleSelectedPerms, ...permsToImport]));
+      const merged = Array.from(new Set([...roleSelectedPerms, ...filteredPermsToImport]));
       const addedCount = merged.length - roleSelectedPerms.length;
       setRoleSelectedPerms(merged);
       toast.success(
@@ -1233,8 +1244,19 @@ export const UsersAndRolesView: React.FC = () => {
     }
   };
 
+  const isModuleAllowedByLicense = (mod: string) => {
+    const allowedModules = license?.modulesAllowed || [];
+    if (allowedModules.length === 0) return true;
+    if (allowedModules.includes("*")) return true;
+    return allowedModules.includes(mod) || mod === "config";
+  };
+
   const handleSelectAllPerms = () => {
-    setRoleSelectedPerms(permissions.map((p) => p.key));
+    setRoleSelectedPerms(
+      permissions
+        .filter((p) => isModuleAllowedByLicense(p.module))
+        .map((p) => p.key),
+    );
   };
 
   const handleDeselectAllPerms = () => {
@@ -1254,10 +1276,14 @@ export const UsersAndRolesView: React.FC = () => {
     };
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
+    const filteredSelectedPerms = roleSelectedPerms.filter((permKey) =>
+      isModuleAllowedByLicense(permKey.split(".")[0]),
+    );
+
     const payload = {
       name: roleFormName.trim(),
       description: roleFormDesc.trim(),
-      permissions: roleSelectedPerms,
+      permissions: filteredSelectedPerms,
     };
 
     try {
@@ -1267,8 +1293,8 @@ export const UsersAndRolesView: React.FC = () => {
           name: editingRole.isSystem ? editingRole.name : payload.name,
           description: payload.description,
           isSystem: editingRole.isSystem,
-          permissionsCount: roleSelectedPerms.length,
-          permissions: roleSelectedPerms,
+          permissionsCount: filteredSelectedPerms.length,
+          permissions: filteredSelectedPerms,
         };
 
         try {
@@ -1339,11 +1365,11 @@ export const UsersAndRolesView: React.FC = () => {
   // Permisos agrupados por módulo (filtrando por módulos permitidos en la licencia activa)
   const permissionsByModule = useMemo(() => {
     const allowedModules = license?.modulesAllowed || [];
-    const isUnlimitedModules = allowedModules.includes("*") || isSuperAdminRole(user?.role);
+    const isUnlimitedModules = allowedModules.length === 0 || allowedModules.includes("*");
 
     const query = permSearchQuery.trim().toLowerCase();
     const filtered = permissions.filter((p) => {
-      // Regla: Solo permitir asociar a roles los módulos permitidos
+      // Regla: Solo permitir asociar a roles los módulos contratados en la licencia
       const isModAllowed = isUnlimitedModules || allowedModules.includes(p.module) || p.module === "config";
       if (!isModAllowed) return false;
 

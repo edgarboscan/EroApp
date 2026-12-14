@@ -183,6 +183,16 @@ export class AuditService {
       userAgent?: string | null;
     }
   ) {
+    try {
+      const { LicensesService } = await import('../licenses/licenses.service');
+      const auditAllowed = await LicensesService.isModuleAllowed(companyId, 'audit');
+      if (!auditAllowed) {
+        return '';
+      }
+    } catch {
+      // Continuar si falla consulta de licencia
+    }
+
     const id = crypto.randomUUID();
     try {
       await query(

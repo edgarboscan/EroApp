@@ -1,16 +1,17 @@
-# 🏛️ ERO ERP VE — Enterprise Enterprise Resource Planning
+# AUREO ERP — Enterprise Resource Planning
 
-Sistema integral de control administrativo, comercial, fiscal y financiero diseñado específicamente para empresas medianas y grandes en el mercado venezolano con soporte multi-sucursal, multi-depósito, jerarquía de inventario en 3 niveles, ubicación física por pasillo/estante/compartimiento, motor avanzado de cambio masivo de precios con reglas tributarias (afectación vs. absorción en margen), y dashboards dinámicos adaptativos según permisos del usuario.
+Sistema integral de control administrativo, comercial, fiscal, contable y financiero diseñado específicamente para empresas medianas y grandes en el mercado venezolano, con soporte multi-sucursal, multi-depósito, jerarquía de inventario en 3 niveles, ubicación física por pasillo/estante/compartimiento, motor avanzado de cambio masivo de precios con reglas tributarias, contabilidad bimonetaria VEN-NIF, licenciamiento criptográfico, auditoría integral (aplicación + triggers directos en BD) y dashboards dinámicos adaptativos según permisos del usuario.
 
 ---
 
-## 📑 Tabla de Contenidos
-1. [Resumen Ejecutivo de Arquitectura](#-resumen-ejecutivo-de-arquitectura)
-2. [Estructura del Monorepo](#-estructura-del-monorepo)
-3. [Cumplimiento Fiscal Venezolano (SENIAT)](#-cumplimiento-fiscal-venezolano-seniat)
-4. [Diagramas de Arquitectura y Procesos (Mermaid)](#-diagramas-de-arquitectura-y-procesos)
-5. [Guía de Despliegue con Docker](#-guía-de-despliegue-con-docker)
-6. [Roadmap de Implementación por Fases](#-roadmap-de-implementación-por-fases)
+## Tabla de Contenidos
+1. [Resumen Ejecutivo de Arquitectura](#resumen-ejecutivo-de-arquitectura)
+2. [Estructura del Monorepo](#estructura-del-monorepo)
+3. [Cumplimiento Fiscal Venezolano (SENIAT)](#cumplimiento-fiscal-venezolano-seniat)
+4. [Diagramas de Arquitectura y Procesos](#diagramas-de-arquitectura-y-procesos)
+5. [Guía de Despliegue en Windows (Sin Docker: PM2 + Nginx + MySQL 8)](#guía-de-despliegue-en-windows-sin-docker-pm2--nginx--mysql-8)
+6. [Guía de Despliegue con Docker](#guía-de-despliegue-con-docker)
+7. [Estado de Módulos Implementados](#estado-de-módulos-implementados)
 
 ---
 
@@ -35,13 +36,29 @@ ero-erp-ve/
 │   │   │   │   └── index.ts            # MySQL Pool & Transaction runner
 │   │   │   ├── middleware/             # auth, rbac, audit, license
 │   │   │   ├── modules/
-│   │   │   │   ├── auth/               # Login, refresh, permisos
+│   │   │   │   ├── accounting/         # Contabilidad VEN-NIF, Cierre Fiscal, INPC, Auto-Posting
+│   │   │   │   ├── audit/              # Bitácora de aplicación & Auditoría Directa BD (Triggers)
+│   │   │   │   ├── auth/               # Login, refresh, permisos, sucursales
+│   │   │   │   ├── chat/               # Chat interno & auditoría
+│   │   │   │   ├── config/             # Empresa, usuarios, roles, Cashea, reglas de negocio
+│   │   │   │   ├── customers/          # Directorio de clientes
 │   │   │   │   ├── dashboards/         # Dashboards dinámicos & live widgets
-│   │   │   │   ├── inventory/          # Jerarquía (Dept/Grp/Sub), ubicaciones físicas, Kardex
+│   │   │   │   ├── inventory/          # Jerarquía (Dept/Grp/Sub), ubicaciones, Kardex, conteos
+│   │   │   │   ├── licenses/           # Licenciamiento HW, presupuestos QR, actualización/renovación
+│   │   │   │   ├── notifications/      # Alertas & notificaciones
+│   │   │   │   ├── payables/           # Cuentas por Pagar (CxP)
+│   │   │   │   ├── pos/                # POS caja, IGTF 3%, Cashea, Delivery/Pickup, arqueo
 │   │   │   │   ├── pricing/            # Asistente masivo, reglas de impuestos, histórico
-│   │   │   │   ├── pos/                # Facturación caja, IGTF 3%, multi-moneda USD/VES
-│   │   │   │   └── reports/            # Exportador PDF, Excel (XLSX), CSV
-│   │   │   └── index.ts                # Entrypoint API
+│   │   │   │   ├── production/         # Recetas, compuestos y producción
+│   │   │   │   ├── purchases/          # Compras, recepciones, notas de proveedor
+│   │   │   │   ├── receivables/        # Cuentas por Cobrar (CxC)
+│   │   │   │   ├── reports/            # Exportador PDF, Excel (XLSX), CSV
+│   │   │   │   ├── restaurant/         # Mesas, comandas y KDS
+│   │   │   │   ├── sales/              # Cotizaciones, facturas, notas de entrega/crédito
+│   │   │   │   ├── suppliers/          # Proveedores (productos, servicios, ISLR)
+│   │   │   │   ├── taxes/              # Retenciones IVA/ISLR y libros SENIAT
+│   │   │   │   └── treasury/           # Bancos, movimientos y conciliación
+│   │   │   └── index.ts                # Entrypoint API (/health y /api/*)
 │   │   ├── test/                       # Tests unitarios Vitest
 │   │   └── Dockerfile
 │   └── web/                            # Frontend React + Vite
@@ -121,17 +138,17 @@ erDiagram
 
 ```mermaid
 flowchart TD
-    A[Inicio: Selección de Criterios] --> B[Filtro por Dept / Grupo / Subgrupo / Rango]
-    B --> C[Definición de Modo: %, Monto, Margen sobre Costo]
-    C --> D[Regla de Redondeo: 0.05 / 0.10 / 0.50 / 1.00]
-    D --> E{¿Afecta Precio Final al Público?}
-    E -- Sí (PVP Aumenta) --> F[Recalcular Nuevo PVP = Nueva Base * (1 + IVA)]
-    E -- No (Absorbe en Margen) --> G[Ajustar Base para mantener PVP fijo al cliente]
-    F --> H[Simulación en Vivo / Preview de Productos]
+    A["Inicio: Selección de Criterios"] --> B["Filtro por Dept / Grupo / Subgrupo / Rango"]
+    B --> C["Definición de Modo: %, Monto, Margen sobre Costo"]
+    C --> D["Regla de Redondeo: 0.05 / 0.10 / 0.50 / 1.00"]
+    D --> E{"¿Afecta Precio Final al Público?"}
+    E -- "Sí (PVP Aumenta)" --> F["Recalcular Nuevo PVP = Nueva Base * (1 + IVA)"]
+    E -- "No (Absorbe en Margen)" --> G["Ajustar Base para mantener PVP fijo al cliente"]
+    F --> H["Simulación en Vivo / Preview de Productos"]
     G --> H
-    H --> I[Confirmación & Ejecución Stored Procedure]
-    I --> J[Generación de Lote Auditado en price_change_batches]
-    J --> K[Histórico de Precios en price_history & Actualización de Catálogo]
+    H --> I["Confirmación & Ejecución Stored Procedure"]
+    I --> J["Generación de Lote Auditado en price_change_batches"]
+    J --> K["Histórico de Precios en price_history & Actualización de Catálogo"]
 ```
 
 ### 3. Flujo del Dashboard Dinámico por Permisos
@@ -147,6 +164,57 @@ flowchart LR
     F --> G
     G --> H[Cada Widget consulta GET /api/widgets/:code/data de forma asíncrona]
 ```
+
+---
+
+## Guía de Despliegue en Windows (Sin Docker: PM2 + Nginx + MySQL 8)
+
+### 1. Preparar archivos desde la PC de desarrollo
+1. Compilar el monorepo:
+   ```powershell
+   pnpm build
+   ```
+2. Exportar la base de datos (incluyendo vistas, rutinas y triggers de auditoría):
+   ```powershell
+   mysqldump -u erp_admin -p --routines --triggers --events ero_erp_db > respaldo_ero_erp.sql
+   ```
+3. Copiar al servidor destino (ej. `C:\AureoERP\`) sin `node_modules` ni `.git`:
+   - `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.env`
+   - `packages/shared/`, `apps/api/` (incluyendo `storage/`), `apps/web/` y `respaldo_ero_erp.sql`.
+
+### 2. Prerrequisitos en el servidor destino
+- **Node.js 20 LTS+** (`npm install -g pnpm pm2`)
+- **MySQL Server 8.0 / 8.4+**
+- **Nginx para Windows** (ej. en `C:\nginx`)
+
+### 3. Configurar MySQL e importar respaldo
+En MySQL como `root`:
+```sql
+CREATE DATABASE IF NOT EXISTS ero_erp_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS 'erp_admin'@'localhost' IDENTIFIED BY 'SecurePassword_2026!';
+CREATE USER IF NOT EXISTS 'erp_admin'@'127.0.0.1' IDENTIFIED BY 'SecurePassword_2026!';
+GRANT ALL PRIVILEGES ON ero_erp_db.* TO 'erp_admin'@'localhost';
+GRANT ALL PRIVILEGES ON ero_erp_db.* TO 'erp_admin'@'127.0.0.1';
+SET GLOBAL log_bin_trust_function_creators = 1;
+FLUSH PRIVILEGES;
+```
+Importar respaldo:
+```powershell
+mysql -u erp_admin -p ero_erp_db < C:\AureoERP\respaldo_ero_erp.sql
+```
+
+### 4. Instalar dependencias, compilar e iniciar API con PM2
+```powershell
+cd C:\AureoERP
+pnpm install
+pnpm build
+pm2 start C:\AureoERP\apps\api\src\index.ts --name aureo-api --cwd C:\AureoERP\apps\api --node-args="--import tsx"
+pm2 save
+```
+Verificar API en `http://localhost:3000/health`.
+
+### 5. Configurar Nginx (`C:\nginx\conf\nginx.conf`)
+Configurar `root C:/AureoERP/apps/web/dist;`, `try_files $uri $uri/ /index.html;` para `/` y `proxy_pass http://127.0.0.1:3000/api/;` para `/api/` (en puerto `80` o `443 ssl`), abrir los puertos en el Firewall de Windows y activar la licencia con el nuevo **Hardware Fingerprint** en **Configuración → Licenciamiento**.
 
 ---
 
@@ -175,14 +243,14 @@ docker-compose ps
 
 ---
 
-## 🗺️ Roadmap de Implementación por Fases
+## Estado de Módulos Implementados
 
-| Fase | Alcance y Módulos | Estimación | Estado |
-| :--- | :--- | :---: | :---: |
-| **Fase 1: MVP Núcleo** | Auth JWT, RBAC, Multi-sucursal/depósito, Jerarquía 3 niveles, Ubicaciones físicas, Catálogo y Stock básico. | 4 semanas | ✅ Entregado |
-| **Fase 2: Motor Comercial & Fiscal** | Punto de Venta (POS) multi-moneda, IGTF 3%, Asistente de cambio masivo de precios, Reglas de afectación de impuestos, Libros SENIAT. | 5 semanas | ✅ Entregado |
-| **Fase 3: BI & Operaciones Avanzadas** | Dashboards dinámicos drag & drop, Cuentas por Cobrar (CxC Aging), Cuentas por Pagar (CxP), Tesorería y Conciliación Bancaria. | 4 semanas | 🔄 En Progreso |
-| **Fase 4: Contabilidad & Licenciamiento** | Asientos contables automáticos, Comprobantes ARCV XML, Licenciamiento con hardware fingerprint, BullMQ cron jobs. | 3 semanas | 📅 Programado |
+| Fase | Alcance y Módulos | Estado |
+| :--- | :--- | :---: |
+| **Fase 1: Núcleo & Seguridad** | Auth JWT RS256, RBAC filtrado por licencia, Multi-sucursal/depósito, Jerarquía 3 niveles, Ubicaciones físicas, Catálogo y Kardex con filtro por producto. | ✅ Entregado |
+| **Fase 2: Motor Comercial & Fiscal** | POS multi-moneda, IGTF 3%, Cashea, Delivery/Pickup, Asistente de cambio masivo de precios, Retenciones IVA/ISLR y Libros SENIAT. | ✅ Entregado |
+| **Fase 3: BI & Finanzas** | Dashboards dinámicos drag & drop, CxC Aging, CxP (productos y servicios), Tesorería, Conciliación Bancaria y Restaurante/KDS. | ✅ Entregado |
+| **Fase 4: Contabilidad, Auditoría & Licenciamiento** | Contabilidad VEN-NIF + Auto-Posting, Cierre Fiscal & INPC, Licenciamiento con Hardware Fingerprint, Presupuestos PDF con QR, Actualización/Renovación de licencias y Auditoría Directa en BD (Triggers MySQL). | ✅ Entregado |
 
 ## 👨 Usuarios
 

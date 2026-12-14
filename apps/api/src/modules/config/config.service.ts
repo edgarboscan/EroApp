@@ -1618,8 +1618,8 @@ export class ConfigService {
         id,
         name: input.name,
         description: input.description,
-        permissionsCount: input.permissions?.length || 0,
-        permissions: input.permissions || [],
+        permissionsCount: effectiveUpdatePerms.length,
+        permissions: effectiveUpdatePerms,
         success: true,
       };
     } catch {

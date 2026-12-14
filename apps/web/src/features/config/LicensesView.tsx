@@ -24,6 +24,8 @@ import {
   Receipt,
   Sliders,
   RotateCcw,
+  QrCode,
+  RefreshCw,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -35,9 +37,12 @@ import {
   LicenseCostBreakdown,
   LicensePricingRates,
   DEFAULT_LICENSE_PRICING_RATES,
+  LicenseQuote,
   formatMoneyUSD,
 } from '@ero/shared';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
+import { LicenseQuoteModal } from './LicenseQuoteModal';
+import { LicenseUpgradeModal } from './LicenseUpgradeModal';
 
 const AVAILABLE_MODULES: Array<{ key: string; label: string }> = [
   { key: 'dashboards', label: 'Dashboards Dinámicos' },
@@ -92,6 +97,13 @@ export const LicensesView: React.FC = () => {
   const [pricingForm, setPricingForm] = useState<LicensePricingRates>(DEFAULT_LICENSE_PRICING_RATES);
   const [showPricingModal, setShowPricingModal] = useState(false);
   const [isSavingPricing, setIsSavingPricing] = useState(false);
+
+  // Presupuestos de Licencias con QR
+  const [showQuoteModal, setShowQuoteModal] = useState(false);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [sourceQuoteId, setSourceQuoteId] = useState<string | null>(null);
+  const [quoteImportInput, setQuoteImportInput] = useState('');
+  const [isImportingQuote, setIsImportingQuote] = useState(false);
 
   // Formulario de Emisión
   const [issueForm, setIssueForm] = useState({
@@ -625,12 +637,15 @@ export const LicensesView: React.FC = () => {
           totalCost: calculatedCost.totalCost,
           discount: calculatedCost.discount,
           costBreakdown: calculatedCost,
+          sourceQuoteId: sourceQuoteId || undefined,
         }),
       });
 
       const d = await res.json();
       if (d.success && d.data) {
         setIssueResult(d.data);
+        setSourceQuoteId(null);
+        setQuoteImportInput('');
         toast.success(
           issueForm.applyNow
             ? 'Licencia emitida y aplicada inmediatamente al sistema'
@@ -738,6 +753,32 @@ export const LicensesView: React.FC = () => {
             <Download className="w-4 h-4" />
             <span className="hidden sm:inline">{isDownloadingPdf ? 'Generando...' : 'Certificado PDF'}</span>
           </Button>
+
+          {/* Botón exclusivo para Super Administrador: Presupuestos con QR */}
+          {isSuperAdmin && (
+            <Button
+              variant="outline"
+              onClick={() => setShowQuoteModal(true)}
+              className="flex items-center gap-2 text-xs border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+              title="Generar Presupuestos de Licencias en PDF con QR"
+            >
+              <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <span>Presupuestos (QR)</span>
+            </Button>
+          )}
+
+          {/* Botón exclusivo para Super Administrador: Actualizar / Renovar Licencia */}
+          {isSuperAdmin && (
+            <Button
+              variant="outline"
+              onClick={() => setShowUpgradeModal(true)}
+              className="flex items-center gap-2 text-xs border-sky-300 dark:border-sky-700 text-sky-800 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40"
+              title="Actualizar usuarios, localidades, modalidad o renovar licencia vencida"
+            >
+              <RefreshCw className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <span>Actualizar / Renovar</span>
+            </Button>
+          )}
 
           {/* Botón exclusivo para Super Administrador: Tarifas de Licenciamiento */}
           {isSuperAdmin && (
@@ -1324,6 +1365,82 @@ export const LicensesView: React.FC = () => {
           </div>
         ) : (
           <form onSubmit={handleIssueLicense} className="space-y-4">
+            {/* Importar desde Presupuesto o Código QR */}
+            <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/20 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                  <QrCode className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  Importar desde Presupuesto o Código QR
+                </span>
+                {sourceQuoteId && (
+                  <Badge variant="success">Presupuesto Importado</Badge>
+                )}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  placeholder="Pegue el JSON escaneado del QR o ingrese N° (ej. PRE-LIC-2026-0001)"
+                  value={quoteImportInput}
+                  onChange={(e) => setQuoteImportInput(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isImportingQuote || !quoteImportInput.trim()}
+                  onClick={async () => {
+                    setIsImportingQuote(true);
+                    try {
+                      const res = await fetch('/api/licenses/quotes/import', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        },
+                        body: JSON.stringify({ qrOrCode: quoteImportInput.trim() }),
+                      });
+                      const json = await res.json();
+                      if (!res.ok || !json.success) {
+                        toast.error(json?.error?.message || 'No se pudo importar el presupuesto');
+                        return;
+                      }
+                      const q: LicenseQuote = json.data;
+                      setIssueForm((prev) => ({
+                        ...prev,
+                        companyName: q.companyName || '',
+                        companyRif: q.companyRif || '',
+                        hardwareFingerprint: q.hardwareFingerprint || prev.hardwareFingerprint || '',
+                        type: q.type || 'temporal',
+                        durationMonths: q.durationMonths || 12,
+                        maxUsers: q.maxUsers ?? 5,
+                        isUnlimitedUsers: q.maxUsers === 0,
+                        maxBranches: q.maxBranches ?? 1,
+                        isUnlimitedBranches: q.maxBranches === 0,
+                        hasSupport: Boolean(q.hasSupport),
+                        modulesAllowed: Array.isArray(q.modulesAllowed) ? q.modulesAllowed : [],
+                      }));
+                      setCustomDiscount(q.discountUsd > 0 ? String(q.discountUsd) : '');
+                      if (q.manualTotalUsd !== null && q.manualTotalUsd !== undefined) {
+                        setIsManualCost(true);
+                        setCustomTotalCost(String(q.manualTotalUsd));
+                      } else {
+                        setIsManualCost(false);
+                        setCustomTotalCost('');
+                      }
+                      setSourceQuoteId(q.id || null);
+                      toast.success(`Presupuesto ${q.quoteNumber} importado correctamente.`);
+                    } catch {
+                      toast.error('Error de red al importar presupuesto');
+                    } finally {
+                      setIsImportingQuote(false);
+                    }
+                  }}
+                  className="shrink-0"
+                >
+                  {isImportingQuote ? 'Importando...' : 'Importar'}
+                </Button>
+              </div>
+            </div>
+
             {/* Sección: Datos de la Empresa */}
             <div className="space-y-3">
               <h3 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-1.5">
@@ -2516,6 +2633,50 @@ export const LicensesView: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <LicenseQuoteModal
+        isOpen={showQuoteModal && isSuperAdmin}
+        onClose={() => setShowQuoteModal(false)}
+        pricingRates={pricingRates}
+        availableModules={AVAILABLE_MODULES}
+        onImportQuoteToIssue={(q) => {
+          setShowQuoteModal(false);
+          setIssueResult(null);
+          setIssueForm((prev) => ({
+            ...prev,
+            companyName: q.companyName || '',
+            companyRif: q.companyRif || '',
+            hardwareFingerprint: q.hardwareFingerprint || prev.hardwareFingerprint || '',
+            type: q.type || 'temporal',
+            durationMonths: q.durationMonths || 12,
+            maxUsers: q.maxUsers ?? 5,
+            isUnlimitedUsers: q.maxUsers === 0,
+            maxBranches: q.maxBranches ?? 1,
+            isUnlimitedBranches: q.maxBranches === 0,
+            hasSupport: Boolean(q.hasSupport),
+            modulesAllowed: Array.isArray(q.modulesAllowed) ? q.modulesAllowed : [],
+          }));
+          setCustomDiscount(q.discountUsd > 0 ? String(q.discountUsd) : '');
+          if (q.manualTotalUsd !== null && q.manualTotalUsd !== undefined) {
+            setIsManualCost(true);
+            setCustomTotalCost(String(q.manualTotalUsd));
+          } else {
+            setIsManualCost(false);
+            setCustomTotalCost('');
+          }
+          setSourceQuoteId(q.id);
+          setQuoteImportInput(q.quoteNumber);
+          setShowIssueModal(true);
+          toast.success(`Datos del presupuesto ${q.quoteNumber} cargados para emitir licencia.`);
+        }}
+      />
+
+      <LicenseUpgradeModal
+        isOpen={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        availableModules={AVAILABLE_MODULES}
+        onUpgradeCompleted={() => fetchLicenseData()}
+      />
     </div>
   );
 };

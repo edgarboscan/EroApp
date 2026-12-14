@@ -14,6 +14,8 @@ import {
   Layers,
   Database,
   Users,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -21,11 +23,26 @@ import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
 import { Badge } from '../../components/ui/Badge';
 import { AuditLogEntry } from '@ero/shared';
-import { useAuthStore } from '../../stores/authStore';
+import { useAuthStore, isSuperAdminRole } from '../../stores/authStore';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
+interface DbAuditLogItem {
+  id: string;
+  tableName: string;
+  action: 'INSERT' | 'UPDATE' | 'DELETE';
+  recordId: string | null;
+  origin: 'API' | 'DIRECT_DB';
+  dbUser: string;
+  apiUserId: string | null;
+  beforeJson: Record<string, unknown> | null;
+  afterJson: Record<string, unknown> | null;
+  createdAt: string;
+}
+
 export const AuditLogsView: React.FC = () => {
-  const { token, activeBranchId } = useAuthStore();
+  const { token, activeBranchId, user } = useAuthStore();
+  const isSuperAdmin = isSuperAdminRole(user?.role);
+  const [activeTab, setActiveTab] = useState<'app' | 'db'>('app');
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedModule, setSelectedModule] = useState('');
@@ -33,6 +50,79 @@ export const AuditLogsView: React.FC = () => {
 
   // Modal de inspección de JSON
   const [selectedLog, setSelectedLog] = useState<AuditLogEntry | null>(null);
+
+  // Estado de Auditoría Directa en BD (Triggers)
+  const [dbLogs, setDbLogs] = useState<DbAuditLogItem[]>([]);
+  const [dbLoading, setDbLoading] = useState(false);
+  const [dbOriginFilter, setDbOriginFilter] = useState<string>('');
+  const [dbActionFilter, setDbActionFilter] = useState<string>('');
+  const [dbSearch, setDbSearch] = useState<string>('');
+  const [directDbCount, setDirectDbCount] = useState(0);
+  const [apiDbCount, setApiDbCount] = useState(0);
+  const [protectedTablesCount, setProtectedTablesCount] = useState<number>(0);
+  const [totalCriticalTables, setTotalCriticalTables] = useState<number>(0);
+  const [syncingTriggers, setSyncingTriggers] = useState(false);
+  const [selectedDbLog, setSelectedDbLog] = useState<DbAuditLogItem | null>(null);
+
+  const fetchDbAudit = async () => {
+    if (!token) return;
+    setDbLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (dbOriginFilter) params.append('origin', dbOriginFilter);
+      if (dbActionFilter) params.append('action', dbActionFilter);
+      if (dbSearch.trim()) params.append('search', dbSearch.trim());
+      const headers: HeadersInit = { Authorization: `Bearer ${token}` };
+
+      const [logsRes, trigRes] = await Promise.all([
+        fetch(`/api/audit/db-logs?${params.toString()}`, { headers }),
+        fetch('/api/audit/db-triggers', { headers }),
+      ]);
+      if (logsRes.ok) {
+        const json = await logsRes.json();
+        if (json.success && json.data) {
+          setDbLogs(Array.isArray(json.data.data) ? json.data.data : []);
+          setDirectDbCount(Number(json.data.directDbCount || 0));
+          setApiDbCount(Number(json.data.apiCount || 0));
+        }
+      }
+      if (trigRes.ok) {
+        const tJson = await trigRes.json();
+        if (tJson.success && tJson.data) {
+          setProtectedTablesCount(Number(tJson.data.protectedCount || 0));
+          setTotalCriticalTables(Number(tJson.data.totalCriticalTables || 0));
+        }
+      }
+    } catch {
+      toast.error('Error al consultar auditoría directa de base de datos');
+    } finally {
+      setDbLoading(false);
+    }
+  };
+
+  const handleSyncTriggers = async () => {
+    if (!token) return;
+    setSyncingTriggers(true);
+    try {
+      const res = await fetch('/api/audit/db-triggers/sync', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        toast.success(
+          `Triggers sincronizados en ${json.data?.syncedTables?.length || 0} tablas críticas`
+        );
+        fetchDbAudit();
+      } else {
+        toast.error(json?.error?.message || 'Error al sincronizar triggers');
+      }
+    } catch {
+      toast.error('Error de red al sincronizar triggers');
+    } finally {
+      setSyncingTriggers(false);
+    }
+  };
 
   const fetchLogs = async () => {
     setLoading(true);
@@ -76,6 +166,10 @@ export const AuditLogsView: React.FC = () => {
   useEffect(() => {
     fetchLogs();
   }, [selectedModule]);
+
+  useEffect(() => {
+    fetchDbAudit();
+  }, [dbOriginFilter, dbActionFilter]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,6 +233,178 @@ export const AuditLogsView: React.FC = () => {
           <Badge variant="neutral">Retención Legal: 5 Años</Badge>
         </div>
       </div>
+
+      {/* Tabs: Bitácora de App vs Auditoría Directa en BD */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('app')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'app'
+              ? 'bg-sky-600 text-white'
+              : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700'
+          }`}
+        >
+          Bitácora de Aplicación
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('db');
+            fetchDbAudit();
+          }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'db'
+              ? 'bg-sky-600 text-white'
+              : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700'
+          }`}
+        >
+          <Database className="w-3.5 h-3.5" />
+          <span>Auditoría Directa BD (Triggers)</span>
+          {directDbCount > 0 && (
+            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-red-600 text-white">
+              {directDbCount} DIRECT_DB
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeTab === 'db' ? (
+        <div className="space-y-4">
+          {directDbCount > 0 && (
+            <div className="p-3 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 flex items-center gap-2 text-xs text-red-800 dark:text-red-200">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+              <span>
+                Se detectaron <strong>{directDbCount}</strong> modificaciones ejecutadas directamente en MySQL fuera de la API del sistema (<code>DIRECT_DB</code>).
+              </span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#1E1F21] p-4 rounded-lg border border-neutral-200 dark:border-neutral-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-44">
+                <SearchableSelect
+                  value={dbOriginFilter}
+                  onChange={(e) => setDbOriginFilter(e.target.value)}
+                >
+                  <option value="">Todos los orígenes ({directDbCount + apiDbCount})</option>
+                  <option value="DIRECT_DB">Solo DIRECT_DB ({directDbCount})</option>
+                  <option value="API">Solo API ({apiDbCount})</option>
+                </SearchableSelect>
+              </div>
+              <div className="w-36">
+                <SearchableSelect
+                  value={dbActionFilter}
+                  onChange={(e) => setDbActionFilter(e.target.value)}
+                >
+                  <option value="">Todas las acciones</option>
+                  <option value="INSERT">INSERT</option>
+                  <option value="UPDATE">UPDATE</option>
+                  <option value="DELETE">DELETE</option>
+                </SearchableSelect>
+              </div>
+              <input
+                type="text"
+                placeholder="Tabla, ID o usuario MySQL..."
+                value={dbSearch}
+                onChange={(e) => setDbSearch(e.target.value)}
+                className="h-9 px-3 text-xs rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100 focus-visible:ring-2"
+              />
+              <Button size="sm" variant="outline" onClick={fetchDbAudit}>
+                <Search className="w-3.5 h-3.5 mr-1" />
+                Buscar
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Badge variant={protectedTablesCount === totalCriticalTables && totalCriticalTables > 0 ? 'success' : 'warning'}>
+                {protectedTablesCount}/{totalCriticalTables} Tablas Protegidas
+              </Badge>
+              {isSuperAdmin && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={syncingTriggers}
+                  onClick={handleSyncTriggers}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${syncingTriggers ? 'animate-spin' : ''}`} />
+                  {syncingTriggers ? 'Sincronizando...' : 'Sincronizar Triggers BD'}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-[#1E1F21] rounded-lg border border-neutral-200 dark:border-neutral-800 overflow-x-auto">
+            {dbLoading ? (
+              <div className="p-8 text-center text-xs text-neutral-500">
+                Consultando registros de triggers en MySQL...
+              </div>
+            ) : dbLogs.length === 0 ? (
+              <div className="p-8 text-center text-xs text-neutral-500">
+                No hay registros en <code>db_audit_logs</code> para los filtros seleccionados.
+              </div>
+            ) : (
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-neutral-50 dark:bg-neutral-800/60 border-b border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300">
+                  <tr>
+                    <th className="py-2.5 px-3">Fecha / Hora</th>
+                    <th className="py-2.5 px-3">Origen</th>
+                    <th className="py-2.5 px-3">Tabla</th>
+                    <th className="py-2.5 px-3">Operación</th>
+                    <th className="py-2.5 px-3">ID Registro</th>
+                    <th className="py-2.5 px-3">Usuario MySQL</th>
+                    <th className="py-2.5 px-3 text-right">Detalle</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+                  {dbLogs.map((item) => (
+                    <tr key={item.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
+                      <td className="py-2 px-3 font-mono text-[11px] whitespace-nowrap">
+                        {new Date(item.createdAt).toLocaleString()}
+                      </td>
+                      <td className="py-2 px-3">
+                        <Badge variant={item.origin === 'DIRECT_DB' ? 'danger' : 'info'}>
+                          {item.origin}
+                        </Badge>
+                      </td>
+                      <td className="py-2 px-3 font-mono font-semibold">{item.tableName}</td>
+                      <td className="py-2 px-3">
+                        <Badge
+                          variant={
+                            item.action === 'DELETE'
+                              ? 'danger'
+                              : item.action === 'UPDATE'
+                                ? 'warning'
+                                : 'success'
+                          }
+                        >
+                          {item.action}
+                        </Badge>
+                      </td>
+                      <td className="py-2 px-3 font-mono text-[11px] truncate max-w-[160px]">
+                        {item.recordId || '-'}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-[11px]">{item.dbUser}</td>
+                      <td className="py-2 px-3 text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setSelectedDbLog(item)}
+                          className="text-[11px] h-7 px-2"
+                        >
+                          <Eye className="w-3.5 h-3.5 mr-1" />
+                          Ver JSON
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -440,6 +706,76 @@ export const AuditLogsView: React.FC = () => {
 
           <div className="flex justify-end pt-3 border-t border-neutral-200 dark:border-neutral-800">
             <Button variant="outline" onClick={() => setSelectedLog(null)}>
+              Cerrar Inspección
+            </Button>
+          </div>
+        </div>
+      </Modal>
+        </>
+      )}
+
+      {/* Modal de Detalle JSON para Auditoría Directa BD */}
+      <Modal
+        isOpen={Boolean(selectedDbLog)}
+        onClose={() => setSelectedDbLog(null)}
+        title={`Auditoría Directa BD - ${selectedDbLog?.tableName} (${selectedDbLog?.action})`}
+      >
+        <div className="space-y-4 text-xs">
+          <div className="grid grid-cols-2 gap-3 p-3 border-b border-sky-200 dark:border-sky-800 bg-sky-50/60 dark:bg-sky-950/30 rounded-lg">
+            <div>
+              <span className="text-neutral-500 dark:text-neutral-400 block">Origen:</span>
+              <Badge variant={selectedDbLog?.origin === 'DIRECT_DB' ? 'danger' : 'info'}>
+                {selectedDbLog?.origin}
+              </Badge>
+            </div>
+            <div>
+              <span className="text-neutral-500 dark:text-neutral-400 block">Usuario MySQL:</span>
+              <span className="font-mono font-bold text-neutral-900 dark:text-neutral-100">
+                {selectedDbLog?.dbUser}
+              </span>
+            </div>
+            <div>
+              <span className="text-neutral-500 dark:text-neutral-400 block">Tabla:</span>
+              <span className="font-mono font-bold text-neutral-900 dark:text-neutral-100">
+                {selectedDbLog?.tableName}
+              </span>
+            </div>
+            <div>
+              <span className="text-neutral-500 dark:text-neutral-400 block">ID Registro:</span>
+              <span className="font-mono font-medium text-neutral-800 dark:text-neutral-200">
+                {selectedDbLog?.recordId || '-'}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <div className="flex items-center gap-1.5 font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                <span>Estado Previo (OLD)</span>
+              </div>
+              <pre className="bg-neutral-900 dark:bg-neutral-950 text-neutral-200 p-3 rounded-lg overflow-x-auto text-[11px] font-mono h-48 border border-neutral-800">
+                {selectedDbLog?.beforeJson
+                  ? JSON.stringify(selectedDbLog.beforeJson, null, 2)
+                  : '// Sin estado anterior (INSERT)'}
+              </pre>
+            </div>
+
+            <div>
+              <div className="flex items-center gap-1.5 font-bold text-neutral-700 dark:text-neutral-300 mb-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span>Estado Posterior (NEW)</span>
+              </div>
+              <pre className="bg-neutral-900 dark:bg-neutral-950 text-neutral-200 p-3 rounded-lg overflow-x-auto text-[11px] font-mono h-48 border border-neutral-800">
+                {selectedDbLog?.afterJson
+                  ? JSON.stringify(selectedDbLog.afterJson, null, 2)
+                  : '// Registro eliminado (DELETE)'}
+              </pre>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-3 border-t border-neutral-200 dark:border-neutral-800">
+            <Button variant="outline" onClick={() => setSelectedDbLog(null)}>
               Cerrar Inspección
             </Button>
           </div>

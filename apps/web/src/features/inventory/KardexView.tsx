@@ -121,6 +121,9 @@ export const KardexView: React.FC = () => {
   const [subgroups, setSubgroups] = useState<HierarchyOption[]>([]);
   const [selectedSubgroup, setSelectedSubgroup] = useState<string>('');
 
+  const [products, setProducts] = useState<Array<{ id: string; sku: string; name: string }>>([]);
+  const [selectedProduct, setSelectedProduct] = useState<string>('');
+
   // Filtros estándar
   const [selectedType, setSelectedType] = useState<string>('ALL');
   const [search, setSearch] = useState('');
@@ -235,6 +238,36 @@ export const KardexView: React.FC = () => {
     fetchSubgroups(selectedGroup);
   }, [selectedGroup, fetchSubgroups]);
 
+  const fetchProductsForFilter = useCallback(async () => {
+    try {
+      const params = new URLSearchParams();
+      if (activeBranchId) params.append('branchId', activeBranchId);
+      if (activeWarehouseId) params.append('warehouseId', activeWarehouseId);
+      if (selectedDepartment) params.append('departmentId', selectedDepartment);
+      if (selectedGroup) params.append('groupId', selectedGroup);
+      if (selectedSubgroup) params.append('subgroupId', selectedSubgroup);
+      const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+      const res = await fetch(`/api/inventory/products?${params.toString()}`, { headers });
+      if (res.ok) {
+        const json = await res.json();
+        const list = Array.isArray(json.data) ? json.data : [];
+        setProducts(
+          list.map((p: any) => ({
+            id: p.id,
+            sku: p.sku || '',
+            name: p.name || '',
+          }))
+        );
+      }
+    } catch {
+      // ignore
+    }
+  }, [activeBranchId, activeWarehouseId, selectedDepartment, selectedGroup, selectedSubgroup, token]);
+
+  useEffect(() => {
+    fetchProductsForFilter();
+  }, [fetchProductsForFilter]);
+
   // Consulta de datos de Kardex
   const fetchKardexData = useCallback(async () => {
     setLoading(true);
@@ -245,6 +278,7 @@ export const KardexView: React.FC = () => {
       if (selectedDepartment) params.append('departmentId', selectedDepartment);
       if (selectedGroup) params.append('groupId', selectedGroup);
       if (selectedSubgroup) params.append('subgroupId', selectedSubgroup);
+      if (selectedProduct) params.append('productId', selectedProduct);
       if (selectedType !== 'ALL') params.append('movementType', selectedType);
       if (startDate) params.append('startDate', startDate);
       if (endDate) params.append('endDate', endDate);
@@ -277,6 +311,7 @@ export const KardexView: React.FC = () => {
     selectedDepartment,
     selectedGroup,
     selectedSubgroup,
+    selectedProduct,
     selectedType,
     startDate,
     endDate,
@@ -780,6 +815,7 @@ export const KardexView: React.FC = () => {
     if (selectedDepartment) params.append('departmentId', selectedDepartment);
     if (selectedGroup) params.append('groupId', selectedGroup);
     if (selectedSubgroup) params.append('subgroupId', selectedSubgroup);
+    if (selectedProduct) params.append('productId', selectedProduct);
     if (selectedType !== 'ALL') params.append('movementType', selectedType);
     if (startDate) params.append('startDate', startDate);
     if (endDate) params.append('endDate', endDate);
@@ -792,6 +828,7 @@ export const KardexView: React.FC = () => {
     selectedDepartment,
     selectedGroup,
     selectedSubgroup,
+    selectedProduct,
     selectedType,
     startDate,
     endDate,
@@ -1154,6 +1191,21 @@ export const KardexView: React.FC = () => {
             />
           </div>
 
+          <div className="w-full sm:w-64">
+            <SearchableSelect
+              value={selectedProduct}
+              onChange={(e) => setSelectedProduct(e.target.value)}
+              className="w-full h-8 px-2.5 text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-neutral-800 dark:text-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]"
+            >
+              <option value="">Todos los Productos</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.sku ? `${p.sku} - ` : ''}{p.name}
+                </option>
+              ))}
+            </SearchableSelect>
+          </div>
+
           <SearchableSelect
             value={selectedType}
             onChange={(e) => setSelectedType(e.target.value)}
@@ -1189,7 +1241,7 @@ export const KardexView: React.FC = () => {
             />
           </div>
 
-          {(selectedDepartment || selectedGroup || selectedSubgroup || selectedType !== 'ALL' || startDate || endDate || search) && (
+          {(selectedDepartment || selectedGroup || selectedSubgroup || selectedProduct || selectedType !== 'ALL' || startDate || endDate || search) && (
             <Button
               size="sm"
               variant="outline"
@@ -1197,6 +1249,7 @@ export const KardexView: React.FC = () => {
                 setSelectedDepartment('');
                 setSelectedGroup('');
                 setSelectedSubgroup('');
+                setSelectedProduct('');
                 setSelectedType('ALL');
                 setStartDate('');
                 setEndDate('');

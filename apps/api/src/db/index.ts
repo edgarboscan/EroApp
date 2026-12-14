@@ -16,6 +16,15 @@ export const pool = mysql.createPool({
   dateStrings: true,
 });
 
+// Marca toda conexión originada desde el pool de la API para distinguirla de ediciones directas en BD
+pool.on('connection', (conn: any) => {
+  if (typeof conn?.promise === 'function') {
+    conn.promise().query("SET @ero_audit_source = 'API'").catch(() => {});
+  } else {
+    conn.query("SET @ero_audit_source = 'API'", () => {});
+  }
+});
+
 /**
  * Ejecuta una consulta SQL type-safe
  */

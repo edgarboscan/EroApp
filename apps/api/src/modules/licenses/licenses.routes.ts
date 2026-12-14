@@ -3,6 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import {
   licenseActivationSchema,
   generateLicenseSchema,
+  createLicenseQuoteSchema,
+  upgradeLicenseSchema,
   updateLicensePricingRatesSchema,
   isSuperAdminRole,
   isSupervisorOrAdminRole,
@@ -99,6 +101,9 @@ licensesRouter.post(
         input,
         applyNow ? user.companyId : undefined
       );
+      if (input.sourceQuoteId) {
+        await LicensesService.markQuoteConverted(input.sourceQuoteId, result.licenseKey).catch(() => {});
+      }
       return c.json({ success: true, data: result });
     } catch (error: any) {
       return c.json({
@@ -318,6 +323,133 @@ licensesRouter.post(
       return c.json({ success: true, data: license });
     } catch (error: any) {
       return c.json({ success: false, error: { code: 'LICENSE_ACTIVATION_ERROR', message: error.message } }, 500);
+    }
+  }
+);
+
+// ============================================================================
+// PRESUPUESTOS DE LICENCIAS CON QR E IMPORTACIÓN (Exclusivo Super Administrador)
+// ============================================================================
+
+licensesRouter.get('/quotes', authenticate, async (c) => {
+  const user = c.get('user');
+  if (!isSuperAdminRole(user.role)) {
+    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Solo Super Administrador' } }, 403);
+  }
+  try {
+    const data = await LicensesService.getQuotes();
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'QUOTES_FETCH_ERROR', message: error.message } }, 500);
+  }
+});
+
+licensesRouter.post(
+  '/quotes',
+  authenticate,
+  zValidator('json', createLicenseQuoteSchema),
+  async (c) => {
+    const user = c.get('user');
+    if (!isSuperAdminRole(user.role)) {
+      return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Solo Super Administrador' } }, 403);
+    }
+    const input = c.req.valid('json');
+    try {
+      const data = await LicensesService.createQuote(input, user.username);
+      return c.json({ success: true, data }, 201);
+    } catch (error: any) {
+      return c.json({ success: false, error: { code: 'QUOTE_CREATE_ERROR', message: error.message } }, 400);
+    }
+  }
+);
+
+licensesRouter.get('/quotes/:id/pdf', authenticate, async (c) => {
+  const user = c.get('user');
+  if (!isSuperAdminRole(user.role)) {
+    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Solo Super Administrador' } }, 403);
+  }
+  const quoteId = c.req.param('id')!;
+  try {
+    const { quote, pdfBuffer } = await LicensesService.getQuotePDF(quoteId);
+    c.header('Content-Type', 'application/pdf');
+    c.header('Content-Disposition', `inline; filename="${quote.quoteNumber}.pdf"`);
+    return c.body(pdfBuffer as any);
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'QUOTE_PDF_ERROR', message: error.message } }, 404);
+  }
+});
+
+licensesRouter.post('/quotes/import', authenticate, async (c) => {
+  const user = c.get('user');
+  if (!isSuperAdminRole(user.role)) {
+    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Solo Super Administrador' } }, 403);
+  }
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const raw = String(body.qrOrCode || body.quoteId || '');
+    const data = await LicensesService.importQuoteFromQrOrCode(raw);
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'QUOTE_IMPORT_ERROR', message: error.message } }, 400);
+  }
+});
+
+licensesRouter.post('/decode', authenticate, async (c) => {
+  const user = c.get('user');
+  if (!isSuperAdminRole(user.role)) {
+    return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Solo Super Administrador' } }, 403);
+  }
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const data = await LicensesService.decodeExistingLicense({
+      licensePackage: body.licensePackage || null,
+      companyId: body.companyId || user.companyId,
+    });
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'LICENSE_DECODE_ERROR', message: error.message } }, 400);
+  }
+});
+
+licensesRouter.post(
+  '/upgrade-estimate',
+  authenticate,
+  zValidator('json', upgradeLicenseSchema),
+  async (c) => {
+    const user = c.get('user');
+    if (!isSuperAdminRole(user.role)) {
+      return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Solo Super Administrador' } }, 403);
+    }
+    const input = c.req.valid('json');
+    try {
+      const current = await LicensesService.decodeExistingLicense({
+        licensePackage: input.currentLicensePackage,
+        companyId: input.companyId || user.companyId,
+      });
+      const rates = await LicensesService.getPricingRates();
+      const breakdown = LicensesService.calculateUpgradeOrRenewalCost(current, input, rates);
+      return c.json({ success: true, data: { current, breakdown } });
+    } catch (error: any) {
+      return c.json({ success: false, error: { code: 'UPGRADE_ESTIMATE_ERROR', message: error.message } }, 400);
+    }
+  }
+);
+
+licensesRouter.post(
+  '/upgrade',
+  authenticate,
+  zValidator('json', upgradeLicenseSchema),
+  async (c) => {
+    const user = c.get('user');
+    if (!isSuperAdminRole(user.role)) {
+      return c.json({ success: false, error: { code: 'FORBIDDEN', message: 'Solo Super Administrador' } }, 403);
+    }
+    const input = c.req.valid('json');
+    try {
+      const result = await LicensesService.upgradeOrRenewLicense(input, user.companyId);
+      return c.json({ success: true, data: result });
+    } catch (error: any) {
+      return c.json({ success: false, error: { code: 'LICENSE_UPGRADE_ERROR', message: error.message } }, 400);
     }
   }
 );

@@ -1,7 +1,8 @@
 import { jsPDF } from 'jspdf';
 import autoTableImport from 'jspdf-autotable';
+import QRCode from 'qrcode';
 import { ERO_SYSTEM_LOGO_WEBP } from '../reports/reports-pdf';
-import { LicenseInfo, LicenseCostBreakdown, formatMoneyUSD } from '@ero/shared';
+import { LicenseInfo, LicenseCostBreakdown, LicenseQuote, formatMoneyUSD } from '@ero/shared';
 
 const autoTable = (typeof autoTableImport === 'function'
   ? autoTableImport
@@ -432,6 +433,229 @@ export class LicensesPdfEngine {
       doc.setFont('helvetica', 'normal');
       doc.text(
         `AUREO ERP - Certificado de Licencia Oficial | Página ${p} de ${pageCount}`,
+        pageWidth / 2,
+        pageHeight - 6,
+        { align: 'center' }
+      );
+    }
+
+    return Buffer.from(doc.output('arraybuffer'));
+  }
+
+  /**
+   * Genera el PDF Oficial de Presupuesto de Licencia con Código QR importable
+   */
+  static async generateLicenseQuotePDF(quote: LicenseQuote): Promise<Buffer> {
+    const doc = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'letter',
+    });
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 14;
+    let y = 14;
+
+    // Marco exterior
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.6);
+    doc.roundedRect(margin - 4, margin - 4, pageWidth - margin * 2 + 8, pageHeight - margin * 2 + 8, 3, 3);
+
+    // Encabezado con logo
+    try {
+      doc.addImage(ERO_SYSTEM_LOGO_WEBP, 'WEBP', margin, y, 26, 13);
+    } catch {
+      doc.setFillColor(...this.COLOR_ACCENT);
+      doc.roundedRect(margin, y, 26, 13, 2, 2, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(9.5);
+      doc.setFont('helvetica', 'bold');
+      doc.text('AUREO ERP', margin + 4.5, y + 8.5);
+    }
+
+    doc.setTextColor(...this.COLOR_PRIMARY);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14.5);
+    doc.text('PRESUPUESTO OFICIAL DE LICENCIA', margin + 30, y + 5.5);
+
+    doc.setTextColor(...this.COLOR_MUTED);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.text('AUREO Enterprise Resource Planning - Cotización de Licenciamiento', margin + 30, y + 10.5);
+
+    const createdStr = new Date(quote.createdAt || Date.now()).toLocaleDateString('es-VE');
+    const validStr = new Date(`${String(quote.validUntil).slice(0, 10)}T00:00:00`).toLocaleDateString('es-VE');
+    doc.setFontSize(7.8);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...this.COLOR_PRIMARY);
+    doc.text(`N°: ${quote.quoteNumber}`, pageWidth - margin - 2, y + 5, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...this.COLOR_MUTED);
+    doc.text(`Emisión: ${createdStr} | Válido hasta: ${validStr}`, pageWidth - margin - 2, y + 10, { align: 'right' });
+
+    y += 17;
+    doc.setDrawColor(...this.COLOR_ACCENT);
+    doc.setLineWidth(1.1);
+    doc.line(margin, y, margin + 48, y);
+    doc.setDrawColor(...this.COLOR_BORDER);
+    doc.setLineWidth(0.4);
+    doc.line(margin + 48, y, pageWidth - margin, y);
+    y += 5;
+
+    // Tarjeta de Datos del Cliente + Código QR importable
+    const cardWidth = pageWidth - margin * 2;
+    const qrBoxSize = 36;
+    const infoWidth = cardWidth - qrBoxSize - 6;
+    const cardHeight = 42;
+
+    doc.setFillColor(...this.COLOR_BG_LIGHT);
+    doc.setDrawColor(...this.COLOR_BORDER);
+    doc.roundedRect(margin, y, infoWidth, cardHeight, 2, 2, 'FD');
+
+    doc.setTextColor(...this.COLOR_PRIMARY);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.text('DATOS DEL CLIENTE Y PARÁMETROS COTIZADOS', margin + 4, y + 6);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    const col1X = margin + 4;
+    const col2X = margin + infoWidth / 2 + 2;
+
+    doc.text(`Empresa: ${quote.companyName.slice(0, 34)}`, col1X, y + 13);
+    doc.text(`RIF / Doc: ${quote.companyRif || 'Por definir'}`, col1X, y + 18.5);
+    doc.text(`Contacto: ${quote.contactName || 'N/A'}`, col1X, y + 24);
+    doc.text(`Tel / Email: ${[quote.contactPhone, quote.contactEmail].filter(Boolean).join(' | ').slice(0, 38) || 'N/A'}`, col1X, y + 29.5);
+    doc.text(`Hardware ID: ${quote.hardwareFingerprint || 'Se asignará al emitir'}`, col1X, y + 35);
+
+    const typeLabel = quote.type === 'perpetua' ? 'Licencia Perpetua' : `Temporal (${quote.durationMonths} meses)`;
+    doc.text(`Modalidad: ${typeLabel}`, col2X, y + 13);
+    doc.text(`Usuarios Máx.: ${quote.maxUsers === 0 ? 'Ilimitados' : quote.maxUsers}`, col2X, y + 18.5);
+    doc.text(`Sucursales Máx.: ${quote.maxBranches === 0 ? 'Ilimitadas' : quote.maxBranches}`, col2X, y + 24);
+    doc.text(`Soporte Técnico: ${quote.hasSupport ? 'Incluido' : 'No incluido'}`, col2X, y + 29.5);
+    doc.text(`Módulos Incluidos: ${quote.modulesAllowed.length}`, col2X, y + 35);
+
+    // Caja QR a la derecha
+    const qrX = margin + infoWidth + 6;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(...this.COLOR_BORDER);
+    doc.roundedRect(qrX, y, qrBoxSize, cardHeight, 2, 2, 'FD');
+
+    try {
+      const qrDataUrl = await QRCode.toDataURL(quote.qrPayload, {
+        width: 240,
+        margin: 1,
+        errorCorrectionLevel: 'M',
+      });
+      doc.addImage(qrDataUrl, 'PNG', qrX + 3, y + 2.5, qrBoxSize - 6, qrBoxSize - 6);
+    } catch {
+      doc.setFontSize(7);
+      doc.text('QR NO DISP.', qrX + qrBoxSize / 2, y + 18, { align: 'center' });
+    }
+    doc.setFontSize(6.2);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...this.COLOR_ACCENT);
+    doc.text('ESCANEAR / IMPORTAR', qrX + qrBoxSize / 2, y + cardHeight - 3, { align: 'center' });
+
+    y += cardHeight + 6;
+
+    // Tabla de desglose de costos
+    doc.setTextColor(...this.COLOR_PRIMARY);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.text('DESGLOSE ECONÓMICO DEL PRESUPUESTO (USD)', margin, y);
+    y += 3;
+
+    const costRows = (quote.costBreakdown?.items || []).map((item) => [
+      item.concept,
+      item.category,
+      item.quantity !== undefined ? String(item.quantity) : '1',
+      item.unitPrice !== undefined ? formatMoneyUSD(item.unitPrice) : '-',
+      formatMoneyUSD(item.subtotal),
+    ]);
+
+    if (quote.discountUsd > 0) {
+      costRows.push([
+        'Descuento Comercial Aplicado',
+        'DISCOUNT',
+        '1',
+        `-${formatMoneyUSD(quote.discountUsd)}`,
+        `-${formatMoneyUSD(quote.discountUsd)}`,
+      ]);
+    }
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: margin, right: margin },
+      head: [['Concepto', 'Categoría', 'Cant.', 'P. Unitario', 'Subtotal (USD)']],
+      body: costRows,
+      foot: [['TOTAL PRESUPUESTO LICENCIA AUREO ERP', '', '', '', formatMoneyUSD(quote.totalUsd)]],
+      theme: 'grid',
+      styles: { fontSize: 7.8, cellPadding: 2.2 },
+      headStyles: { fillColor: this.COLOR_HEADER, textColor: [255, 255, 255], fontStyle: 'bold' },
+      footStyles: { fillColor: this.COLOR_PRIMARY, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 },
+      columnStyles: {
+        2: { halign: 'center', cellWidth: 16 },
+        3: { halign: 'right', cellWidth: 26 },
+        4: { halign: 'right', cellWidth: 30 },
+      },
+    });
+
+    y = (doc as any).lastAutoTable.finalY + 6;
+
+    // Módulos autorizados
+    doc.setTextColor(...this.COLOR_PRIMARY);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.text('MÓDULOS INCLUIDOS EN LA COTIZACIÓN', margin, y);
+    y += 4;
+
+    const modLabels = quote.modulesAllowed.map((m) => this.MODULE_NAMES[m] || m);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...this.COLOR_MUTED);
+    const wrappedMods = doc.splitTextToSize(modLabels.join('  •  '), cardWidth);
+    doc.text(wrappedMods, margin, y);
+    y += wrappedMods.length * 3.8 + 4;
+
+    if (quote.notes) {
+      doc.setTextColor(...this.COLOR_PRIMARY);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.text('OBSERVACIONES:', margin, y);
+      y += 4;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...this.COLOR_MUTED);
+      const wrappedNotes = doc.splitTextToSize(quote.notes, cardWidth);
+      doc.text(wrappedNotes, margin, y);
+      y += wrappedNotes.length * 3.8 + 4;
+    }
+
+    // Nota de importación QR
+    doc.setFillColor(239, 246, 255);
+    doc.setDrawColor(191, 219, 254);
+    doc.roundedRect(margin, Math.max(y, pageHeight - 30), cardWidth, 14, 1.5, 1.5, 'FD');
+    doc.setTextColor(30, 64, 175);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.2);
+    const noteY = Math.max(y, pageHeight - 30);
+    doc.text('IMPORTACIÓN RÁPIDA EN AUREO ERP:', margin + 3, noteY + 5);
+    doc.setFont('helvetica', 'normal');
+    doc.text(
+      `Use el N° ${quote.quoteNumber} o escanee el código QR en "Licenciamiento > Emitir Licencia > Importar Presupuesto" para generar la licencia automáticamente.`,
+      margin + 3,
+      noteY + 9.5
+    );
+
+    const pageCount = (doc.internal as any).getNumberOfPages();
+    for (let p = 1; p <= pageCount; p++) {
+      doc.setPage(p);
+      doc.setTextColor(148, 163, 184);
+      doc.setFontSize(6.5);
+      doc.text(
+        `AUREO ERP - Presupuesto de Licenciamiento ${quote.quoteNumber} | Página ${p} de ${pageCount}`,
         pageWidth / 2,
         pageHeight - 6,
         { align: 'center' }

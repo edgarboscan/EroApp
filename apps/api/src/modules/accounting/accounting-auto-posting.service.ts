@@ -254,6 +254,17 @@ export class AccountingAutoPostingService {
       lines,
     } = params;
 
+    // 0. Verificar si el módulo Contabilidad está contratado en la licencia activa
+    try {
+      const { LicensesService } = await import('../licenses/licenses.service');
+      const accountingAllowed = await LicensesService.isModuleAllowed(companyId, 'accounting');
+      if (!accountingAllowed) {
+        return null;
+      }
+    } catch {
+      // Continuar si no se pudo consultar licencia
+    }
+
     // 1. Control de Idempotencia: Verificar si ya existe comprobante para este documento
     const [existing]: any = await conn.query(
       `SELECT id, entry_number FROM accounting_journal_entries 
@@ -1420,6 +1431,22 @@ export class AccountingAutoPostingService {
     userId: string,
     filter: BatchPostingInput
   ): Promise<{ processed: number; posted: number; skipped: number; errors: number; details: string[] }> {
+    try {
+      const { LicensesService } = await import('../licenses/licenses.service');
+      const accountingAllowed = await LicensesService.isModuleAllowed(companyId, 'accounting');
+      if (!accountingAllowed) {
+        return {
+          processed: 0,
+          posted: 0,
+          skipped: 0,
+          errors: 0,
+          details: ['Módulo de Contabilidad no contratado en la licencia activa. Contabilización automática omitida.'],
+        };
+      }
+    } catch {
+      // Continuar si falla consulta
+    }
+
     let processed = 0;
     let posted = 0;
     let skipped = 0;

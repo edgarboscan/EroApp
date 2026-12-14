@@ -154,9 +154,99 @@ export const generateLicenseSchema = z.object({
   totalCost: z.number().min(0).optional(),
   discount: z.number().min(0).optional(),
   costBreakdown: z.any().optional(),
+  sourceQuoteId: z.string().uuid().optional().nullable(),
 });
 
 export type GenerateLicenseInput = z.infer<typeof generateLicenseSchema>;
+
+export const createLicenseQuoteSchema = z.object({
+  companyName: z.string().min(2, 'El nombre de la empresa es requerido'),
+  companyRif: z.string().max(30).optional().nullable(),
+  contactName: z.string().max(120).optional().nullable(),
+  contactEmail: z.string().email('Correo inválido').optional().or(z.literal('')).nullable(),
+  contactPhone: z.string().max(40).optional().nullable(),
+  hardwareFingerprint: z.string().max(120).optional().nullable(),
+  type: z.enum(['temporal', 'perpetua']).default('temporal'),
+  durationMonths: z.number().int().min(1).max(120).default(12),
+  maxUsers: z.number().int().min(0).max(100000).default(0),
+  unlimitedUsers: z.boolean().default(false),
+  maxBranches: z.number().int().min(0).max(10000).default(0),
+  unlimitedBranches: z.boolean().default(false),
+  hasSupport: z.boolean().default(false),
+  includeBaseCost: z.boolean().default(false),
+  modulesAllowed: z.array(z.string()).default([]),
+  customModulePrices: z.record(z.string(), z.number().min(0)).optional(),
+  discount: z.number().min(0).default(0),
+  manualTotalCost: z.number().min(0).optional().nullable(),
+  validityDays: z.number().int().min(1).max(365).default(15),
+  notes: z.string().max(1000).optional().nullable(),
+});
+
+export type CreateLicenseQuoteInput = z.infer<typeof createLicenseQuoteSchema>;
+
+export const upgradeLicenseSchema = z.object({
+  currentLicensePackage: z.string().min(10).optional().nullable(),
+  companyId: z.string().optional().nullable(),
+  companyName: z.string().min(2).optional(),
+  companyRif: z.string().max(30).optional().nullable(),
+  hardwareFingerprint: z.string().min(5).optional(),
+  newType: z.enum(['temporal', 'perpetua']),
+  addMonths: z.number().int().min(0).max(120).default(0),
+  renewFromToday: z.boolean().default(true),
+  newMaxUsers: z.number().int().min(0).max(100000),
+  newMaxBranches: z.number().int().min(0).max(10000),
+  hasSupport: z.boolean().default(true),
+  modulesAllowed: z.array(z.string()).min(1, 'Debe incluir al menos un módulo'),
+  customModulePrices: z.record(z.string(), z.number().min(0)).optional(),
+  discount: z.number().min(0).default(0),
+  manualTotalCost: z.number().min(0).optional().nullable(),
+  applyNow: z.boolean().default(false),
+});
+
+export type UpgradeLicenseInput = z.infer<typeof upgradeLicenseSchema>;
+
+export interface DecodedLicenseSummary {
+  companyName: string;
+  companyRif?: string | null;
+  hardwareFingerprint: string;
+  type: 'trial' | 'temporal' | 'perpetua';
+  expiresAt?: string | null;
+  isExpired: boolean;
+  daysRemaining?: number | null;
+  maxUsers: number;
+  maxBranches: number;
+  hasSupport: boolean;
+  modulesAllowed: string[];
+  licenseKey: string;
+}
+
+export interface LicenseQuote {
+  id: string;
+  quoteNumber: string;
+  companyName: string;
+  companyRif?: string | null;
+  contactName?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  hardwareFingerprint?: string | null;
+  type: 'temporal' | 'perpetua';
+  durationMonths: number;
+  maxUsers: number;
+  maxBranches: number;
+  hasSupport: boolean;
+  modulesAllowed: string[];
+  discountUsd: number;
+  manualTotalUsd?: number | null;
+  totalUsd: number;
+  costBreakdown: LicenseCostBreakdown;
+  validUntil: string;
+  notes?: string | null;
+  qrPayload: string;
+  status: 'PENDING' | 'CONVERTED' | 'EXPIRED';
+  convertedLicenseKey?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+}
 
 export interface LicenseInfo {
   id: string;

@@ -8,6 +8,10 @@ import {
   LicenseCostItem,
   LicensePricingRates,
   DEFAULT_LICENSE_PRICING_RATES,
+  CreateLicenseQuoteInput,
+  LicenseQuote,
+  UpgradeLicenseInput,
+  DecodedLicenseSummary,
 } from '@ero/shared';
 import { LicensesPdfEngine } from './licenses-pdf';
 
@@ -271,11 +275,17 @@ export class LicensesService {
     manualTotalCost?: number;
     discount?: number;
     rates?: LicensePricingRates;
+    customModulePrices?: Record<string, number>;
+    includeBaseCost?: boolean;
+    unlimitedUsers?: boolean;
+    unlimitedBranches?: boolean;
   }): LicenseCostBreakdown {
     const rates = input.rates || DEFAULT_LICENSE_PRICING_RATES;
     const isTrial = input.type === 'trial';
     const isPerpetual = input.type === 'perpetua';
     const isTemporal = input.type === 'temporal';
+    const includeBase = input.includeBaseCost !== false;
+    const factor = isPerpetual ? 1 : (input.durationMonths || 12) / 12;
 
     const items: LicenseCostItem[] = [];
 
@@ -291,29 +301,33 @@ export class LicensesService {
     } else if (isTemporal) {
       const months = input.durationMonths || 12;
       const annualBase = rates.baseAnnualTemporalUSD || 120;
-      typeCost = Math.round(annualBase * (months / 12) * 100) / 100;
+      typeCost = includeBase ? Math.round(annualBase * (months / 12) * 100) / 100 : 0;
       typeConcept = `Licencia Suscripción Temporal (${months} meses - Base 5 usuarios / 1 sede)`;
       billingPeriod = `${months} Meses`;
     } else {
-      typeCost = rates.basePerpetuaUSD || 500;
+      typeCost = includeBase ? (rates.basePerpetuaUSD || 500) : 0;
       typeConcept = 'Licencia Perpetua Enterprise (Base 5 usuarios / 1 sede)';
       billingPeriod = 'Pago Único (Perpetua)';
     }
 
-    items.push({
-      concept: typeConcept,
-      category: 'TYPE',
-      quantity: 1,
-      unitPrice: typeCost,
-      subtotal: typeCost,
-    });
+    if (includeBase || isTrial) {
+      items.push({
+        concept: typeConcept,
+        category: 'TYPE',
+        quantity: 1,
+        unitPrice: typeCost,
+        subtotal: typeCost,
+      });
+    }
 
     // 2. Costo por Usuarios
     let usersCost = 0;
     if (!isTrial) {
-      if (input.maxUsers <= 0) {
-        // Paquete usuarios ilimitados
-        usersCost = isPerpetual ? (rates.unlimitedUsersPerpetuaUSD ?? 350) : (rates.unlimitedUsersTemporalUSD ?? 150);
+      const isUnlimUsers = input.unlimitedUsers === true || (includeBase && input.maxUsers <= 0);
+      if (isUnlimUsers) {
+        usersCost = isPerpetual
+          ? (rates.unlimitedUsersPerpetuaUSD ?? 350)
+          : Math.round((rates.unlimitedUsersTemporalUSD ?? 150) * factor * 100) / 100;
         items.push({
           concept: 'Paquete de Usuarios Concurrentes Ilimitados',
           category: 'USERS',
@@ -321,7 +335,19 @@ export class LicensesService {
           unitPrice: usersCost,
           subtotal: usersCost,
         });
-      } else if (input.maxUsers > 5) {
+      } else if (!includeBase && input.maxUsers > 0) {
+        const unitUserPrice = isPerpetual
+          ? (rates.extraUserPerpetuaUSD ?? 35)
+          : Math.round((rates.extraUserTemporalUSD ?? 12) * factor * 100) / 100;
+        usersCost = Math.round(input.maxUsers * unitUserPrice * 100) / 100;
+        items.push({
+          concept: `Usuarios Seleccionados (${input.maxUsers})`,
+          category: 'USERS',
+          quantity: input.maxUsers,
+          unitPrice: unitUserPrice,
+          subtotal: usersCost,
+        });
+      } else if (includeBase && input.maxUsers > 5) {
         const extraUsers = input.maxUsers - 5;
         const unitUserPrice = isPerpetual ? (rates.extraUserPerpetuaUSD ?? 35) : (rates.extraUserTemporalUSD ?? 12);
         usersCost = extraUsers * unitUserPrice;
@@ -338,9 +364,11 @@ export class LicensesService {
     // 3. Costo por Sucursales
     let branchesCost = 0;
     if (!isTrial) {
-      if (input.maxBranches <= 0) {
-        // Paquete multi-sucursal ilimitada
-        branchesCost = isPerpetual ? (rates.unlimitedBranchesPerpetuaUSD ?? 400) : (rates.unlimitedBranchesTemporalUSD ?? 180);
+      const isUnlimBranches = input.unlimitedBranches === true || (includeBase && input.maxBranches <= 0);
+      if (isUnlimBranches) {
+        branchesCost = isPerpetual
+          ? (rates.unlimitedBranchesPerpetuaUSD ?? 400)
+          : Math.round((rates.unlimitedBranchesTemporalUSD ?? 180) * factor * 100) / 100;
         items.push({
           concept: 'Paquete Multi-Sucursal Ilimitado (Sedes sin límite)',
           category: 'BRANCHES',
@@ -348,7 +376,19 @@ export class LicensesService {
           unitPrice: branchesCost,
           subtotal: branchesCost,
         });
-      } else if (input.maxBranches > 1) {
+      } else if (!includeBase && input.maxBranches > 0) {
+        const unitBranchPrice = isPerpetual
+          ? (rates.extraBranchPerpetuaUSD ?? 80)
+          : Math.round((rates.extraBranchTemporalUSD ?? 36) * factor * 100) / 100;
+        branchesCost = Math.round(input.maxBranches * unitBranchPrice * 100) / 100;
+        items.push({
+          concept: `Localidades / Sucursales Seleccionadas (${input.maxBranches})`,
+          category: 'BRANCHES',
+          quantity: input.maxBranches,
+          unitPrice: unitBranchPrice,
+          subtotal: branchesCost,
+        });
+      } else if (includeBase && input.maxBranches > 1) {
         const extraBranches = input.maxBranches - 1;
         const unitBranchPrice = isPerpetual ? (rates.extraBranchPerpetuaUSD ?? 80) : (rates.extraBranchTemporalUSD ?? 36);
         branchesCost = extraBranches * unitBranchPrice;
@@ -374,8 +414,15 @@ export class LicensesService {
       for (const modKey of selectedModules) {
         const p = advancedModulesPricing[modKey];
         if (p) {
-          const modPrice = isPerpetual ? p.perpetuaUSD : p.temporalUSD;
-          modulesCost += modPrice;
+          const customPrice = input.customModulePrices?.[modKey];
+          const defaultModPrice = isPerpetual
+            ? p.perpetuaUSD
+            : Math.round(p.temporalUSD * factor * 100) / 100;
+          const modPrice =
+            typeof customPrice === 'number' && !Number.isNaN(customPrice) && customPrice >= 0
+              ? Math.round(customPrice * 100) / 100
+              : defaultModPrice;
+          modulesCost = Math.round((modulesCost + modPrice) * 100) / 100;
           items.push({
             concept: `Módulo Especializado: ${p.label}`,
             category: 'MODULES',
@@ -463,6 +510,7 @@ export class LicensesService {
       totalCost?: number;
       discount?: number;
       costBreakdown?: LicenseCostBreakdown;
+      sourceQuoteId?: string | null;
     },
     applyToCompanyId?: string
   ): Promise<{
@@ -1205,5 +1253,628 @@ export class LicensesService {
     licensePackage?: string
   ): Buffer {
     return LicensesPdfEngine.generateLicenseCertificatePDF(license, costBreakdown, licensePackage);
+  }
+
+  // ==========================================================================
+  // PRESUPUESTOS DE LICENCIAS CON CÓDIGO QR
+  // ==========================================================================
+
+  private static mapQuoteRow(r: any): LicenseQuote {
+    let modulesAllowed: string[] = [];
+    try {
+      modulesAllowed = typeof r.modules_allowed === 'string' ? JSON.parse(r.modules_allowed) : (r.modules_allowed || []);
+    } catch {
+      modulesAllowed = [];
+    }
+
+    let costBreakdown: LicenseCostBreakdown = {
+      currency: 'USD',
+      typeCost: 0,
+      usersCost: 0,
+      branchesCost: 0,
+      modulesCost: 0,
+      supportCost: 0,
+      subtotal: Number(r.total_usd || 0),
+      discount: Number(r.discount_usd || 0),
+      totalCost: Number(r.total_usd || 0),
+      billingPeriod: '',
+      items: [],
+    };
+    try {
+      costBreakdown = typeof r.cost_breakdown === 'string' ? JSON.parse(r.cost_breakdown) : (r.cost_breakdown || costBreakdown);
+    } catch {
+      // ignore
+    }
+
+    const validUntilStr = r.valid_until ? new Date(r.valid_until).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const isExpired = r.status === 'PENDING' && new Date(`${validUntilStr}T23:59:59`).getTime() < Date.now();
+
+    return {
+      id: r.id,
+      quoteNumber: r.quote_number,
+      companyName: r.company_name,
+      companyRif: r.company_rif || null,
+      contactName: r.contact_name || null,
+      contactEmail: r.contact_email || null,
+      contactPhone: r.contact_phone || null,
+      hardwareFingerprint: r.hardware_fingerprint || null,
+      type: r.license_type,
+      durationMonths: Number(r.duration_months || 12),
+      maxUsers: Number(r.max_users ?? 5),
+      maxBranches: Number(r.max_branches ?? 1),
+      hasSupport: Boolean(r.has_support),
+      modulesAllowed,
+      discountUsd: Number(r.discount_usd || 0),
+      manualTotalUsd: r.manual_total_usd !== null && r.manual_total_usd !== undefined ? Number(r.manual_total_usd) : null,
+      totalUsd: Number(r.total_usd || 0),
+      costBreakdown,
+      validUntil: validUntilStr,
+      notes: r.notes || null,
+      qrPayload: r.qr_payload,
+      status: isExpired ? 'EXPIRED' : (r.status || 'PENDING'),
+      convertedLicenseKey: r.converted_license_key || null,
+      createdBy: r.created_by || null,
+      createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+    };
+  }
+
+  static async createQuote(
+    input: CreateLicenseQuoteInput,
+    createdBy?: string
+  ): Promise<{ quote: LicenseQuote; pdfBase64: string }> {
+    const id = crypto.randomUUID();
+    const year = new Date().getFullYear();
+    const countRows = await query<any>(
+      `SELECT COUNT(*) as total FROM license_quotes WHERE quote_number LIKE ?`,
+      [`PRE-LIC-${year}-%`]
+    );
+    const seq = Number(countRows[0]?.total || 0) + 1;
+    const quoteNumber = `PRE-LIC-${year}-${String(seq).padStart(4, '0')}`;
+
+    const rates = await this.getPricingRates();
+    const costBreakdown = this.calculateCostBreakdown({
+      type: input.type,
+      durationMonths: input.durationMonths,
+      maxUsers: input.maxUsers,
+      maxBranches: input.maxBranches,
+      hasSupport: Boolean(input.hasSupport),
+      modulesAllowed: input.modulesAllowed,
+      manualTotalCost: input.manualTotalCost ?? undefined,
+      discount: input.discount || 0,
+      rates,
+      customModulePrices: input.customModulePrices,
+      includeBaseCost: input.includeBaseCost ?? false,
+      unlimitedUsers: input.unlimitedUsers ?? false,
+      unlimitedBranches: input.unlimitedBranches ?? false,
+    });
+
+    const validUntilDate = new Date();
+    validUntilDate.setDate(validUntilDate.getDate() + (input.validityDays || 15));
+    const validUntil = validUntilDate.toISOString().slice(0, 10);
+
+    const qrData = {
+      v: 1,
+      kind: 'AUREO_LICENSE_QUOTE',
+      quoteId: id,
+      quoteNumber,
+      companyName: input.companyName.trim().toUpperCase(),
+      companyRif: input.companyRif?.trim().toUpperCase() || '',
+      hardwareFingerprint: input.hardwareFingerprint?.trim().toUpperCase() || '',
+      type: input.type,
+      durationMonths: input.durationMonths,
+      maxUsers: input.maxUsers,
+      maxBranches: input.maxBranches,
+      hasSupport: Boolean(input.hasSupport),
+      modulesAllowed: input.modulesAllowed,
+      discountUsd: Number(input.discount || 0),
+      manualTotalUsd: input.manualTotalCost ?? null,
+      totalUsd: costBreakdown.totalCost,
+      validUntil,
+    };
+    const qrPayload = JSON.stringify(qrData);
+
+    await query(
+      `INSERT INTO license_quotes (
+        id, quote_number, company_name, company_rif, contact_name, contact_email, contact_phone,
+        hardware_fingerprint, license_type, duration_months, max_users, max_branches, has_support,
+        modules_allowed, discount_usd, manual_total_usd, total_usd, cost_breakdown,
+        valid_until, notes, qr_payload, status, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
+      [
+        id,
+        quoteNumber,
+        input.companyName.trim().toUpperCase(),
+        input.companyRif?.trim().toUpperCase() || null,
+        input.contactName?.trim() || null,
+        input.contactEmail?.trim() || null,
+        input.contactPhone?.trim() || null,
+        input.hardwareFingerprint?.trim().toUpperCase() || null,
+        input.type,
+        input.durationMonths,
+        input.maxUsers,
+        input.maxBranches,
+        input.hasSupport ? 1 : 0,
+        JSON.stringify(input.modulesAllowed),
+        Number(input.discount || 0),
+        input.manualTotalCost ?? null,
+        costBreakdown.totalCost,
+        JSON.stringify(costBreakdown),
+        validUntil,
+        input.notes?.trim() || null,
+        qrPayload,
+        createdBy || null,
+      ]
+    );
+
+    const quote = await this.getQuoteByIdOrNumber(id);
+    const pdfBuffer = await LicensesPdfEngine.generateLicenseQuotePDF(quote);
+
+    return {
+      quote,
+      pdfBase64: pdfBuffer.toString('base64'),
+    };
+  }
+
+  static async getQuotes(): Promise<LicenseQuote[]> {
+    const rows = await query<any>(
+      `SELECT * FROM license_quotes ORDER BY created_at DESC LIMIT 100`
+    );
+    return rows.map((r) => this.mapQuoteRow(r));
+  }
+
+  static async getQuoteByIdOrNumber(idOrNumber: string): Promise<LicenseQuote> {
+    const clean = idOrNumber.trim();
+    const rows = await query<any>(
+      `SELECT * FROM license_quotes WHERE id = ? OR quote_number = ? LIMIT 1`,
+      [clean, clean.toUpperCase()]
+    );
+    if (!rows || rows.length === 0) {
+      throw new Error(`Presupuesto de licencia "${idOrNumber}" no encontrado.`);
+    }
+    return this.mapQuoteRow(rows[0]);
+  }
+
+  static async getQuotePDF(quoteId: string): Promise<{ quote: LicenseQuote; pdfBuffer: Buffer }> {
+    const quote = await this.getQuoteByIdOrNumber(quoteId);
+    const pdfBuffer = await LicensesPdfEngine.generateLicenseQuotePDF(quote);
+    return { quote, pdfBuffer };
+  }
+
+  static async importQuoteFromQrOrCode(rawInput: string): Promise<LicenseQuote> {
+    const trimmed = rawInput.trim();
+    if (!trimmed) {
+      throw new Error('Ingrese el código de presupuesto (PRE-LIC-...) o el contenido escaneado del QR.');
+    }
+
+    if (trimmed.startsWith('{')) {
+      let parsed: any;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        throw new Error('El contenido QR JSON no tiene un formato válido.');
+      }
+      if (parsed?.kind !== 'AUREO_LICENSE_QUOTE') {
+        throw new Error('El código QR no corresponde a un Presupuesto de Licencia AUREO ERP.');
+      }
+
+      if (parsed.quoteId || parsed.quoteNumber) {
+        try {
+          return await this.getQuoteByIdOrNumber(parsed.quoteId || parsed.quoteNumber);
+        } catch {
+          // Reconstruir desde el QR si proviene de otro servidor
+        }
+      }
+
+      const rates = await this.getPricingRates();
+      const costBreakdown = this.calculateCostBreakdown({
+        type: parsed.type || 'temporal',
+        durationMonths: Number(parsed.durationMonths || 12),
+        maxUsers: Number(parsed.maxUsers ?? 5),
+        maxBranches: Number(parsed.maxBranches ?? 1),
+        hasSupport: Boolean(parsed.hasSupport ?? true),
+        modulesAllowed: Array.isArray(parsed.modulesAllowed) ? parsed.modulesAllowed : ['dashboards', 'pos'],
+        manualTotalCost: parsed.manualTotalUsd ?? undefined,
+        discount: Number(parsed.discountUsd || 0),
+        rates,
+      });
+
+      return {
+        id: parsed.quoteId || crypto.randomUUID(),
+        quoteNumber: parsed.quoteNumber || 'QR-IMPORT',
+        companyName: String(parsed.companyName || ''),
+        companyRif: parsed.companyRif || null,
+        contactName: null,
+        contactEmail: null,
+        contactPhone: null,
+        hardwareFingerprint: parsed.hardwareFingerprint || null,
+        type: parsed.type === 'perpetua' ? 'perpetua' : 'temporal',
+        durationMonths: Number(parsed.durationMonths || 12),
+        maxUsers: Number(parsed.maxUsers ?? 5),
+        maxBranches: Number(parsed.maxBranches ?? 1),
+        hasSupport: Boolean(parsed.hasSupport ?? true),
+        modulesAllowed: Array.isArray(parsed.modulesAllowed) ? parsed.modulesAllowed : [],
+        discountUsd: Number(parsed.discountUsd || 0),
+        manualTotalUsd: parsed.manualTotalUsd ?? null,
+        totalUsd: Number(parsed.totalUsd ?? costBreakdown.totalCost),
+        costBreakdown,
+        validUntil: String(parsed.validUntil || new Date().toISOString().slice(0, 10)),
+        notes: null,
+        qrPayload: trimmed,
+        status: 'PENDING',
+        convertedLicenseKey: null,
+        createdBy: null,
+        createdAt: new Date().toISOString(),
+      };
+    }
+
+    return await this.getQuoteByIdOrNumber(trimmed);
+  }
+
+  static async markQuoteConverted(quoteId: string, licenseKey: string): Promise<void> {
+    await query(
+      `UPDATE license_quotes
+       SET status = 'CONVERTED', converted_license_key = ?
+       WHERE id = ?`,
+      [licenseKey, quoteId]
+    );
+  }
+
+  /**
+   * Decodifica un paquete de licencia firmado (ERO-PKG) o lee la licencia activa de una empresa
+   */
+  static async decodeExistingLicense(params: {
+    licensePackage?: string | null;
+    companyId?: string | null;
+  }): Promise<DecodedLicenseSummary> {
+    const raw = params.licensePackage?.trim();
+    if (raw) {
+      const pkg = this.verifyLicensePackage(raw);
+      if (!pkg) {
+        throw new Error('El paquete de licencia (ERO-PKG) no es válido o su firma criptográfica fue alterada.');
+      }
+      const expiresAtStr = pkg.expiresAt ? String(pkg.expiresAt) : null;
+      const expiryMs = expiresAtStr ? new Date(expiresAtStr).getTime() : null;
+      const nowMs = Date.now();
+      const isExpired = expiryMs !== null ? expiryMs < nowMs : false;
+      const daysRemaining =
+        expiryMs !== null ? Math.ceil((expiryMs - nowMs) / (1000 * 60 * 60 * 24)) : null;
+
+      return {
+        companyName: String(pkg.companyName || ''),
+        companyRif: pkg.companyRif ? String(pkg.companyRif) : null,
+        hardwareFingerprint: String(pkg.fp || this.getHardwareFingerprint()),
+        type: (pkg.type || 'temporal') as 'trial' | 'temporal' | 'perpetua',
+        expiresAt: expiresAtStr,
+        isExpired,
+        daysRemaining,
+        maxUsers: typeof pkg.maxUsers === 'number' ? pkg.maxUsers : 5,
+        maxBranches: typeof pkg.maxBranches === 'number' ? pkg.maxBranches : 1,
+        hasSupport: Boolean(pkg.hasSupport),
+        modulesAllowed: Array.isArray(pkg.modules) ? pkg.modules : [],
+        licenseKey: String(pkg.licenseKey || raw),
+      };
+    }
+
+    if (params.companyId) {
+      const current = await this.getLicense(params.companyId);
+      const compRows = await query<any>(
+        `SELECT legal_name, rif FROM companies WHERE id = ? LIMIT 1`,
+        [params.companyId]
+      );
+      const comp = compRows[0];
+      const expiresAtStr = current.expiresAt || null;
+      const expiryMs = expiresAtStr ? new Date(expiresAtStr).getTime() : null;
+      const nowMs = Date.now();
+      const isExpired =
+        current.status === 'EXPIRED' || (expiryMs !== null ? expiryMs < nowMs : false);
+      const daysRemaining =
+        expiryMs !== null ? Math.ceil((expiryMs - nowMs) / (1000 * 60 * 60 * 24)) : null;
+
+      return {
+        companyName: current.companyName || comp?.legal_name || '',
+        companyRif: current.companyRif || comp?.rif || null,
+        hardwareFingerprint: current.hardwareFingerprint || this.getHardwareFingerprint(),
+        type: current.type,
+        expiresAt: expiresAtStr,
+        isExpired,
+        daysRemaining,
+        maxUsers: current.maxUsers,
+        maxBranches: current.maxBranches,
+        hasSupport: Boolean(current.hasSupport),
+        modulesAllowed: Array.isArray(current.modulesAllowed) ? current.modulesAllowed : [],
+        licenseKey: current.licenseKey,
+      };
+    }
+
+    throw new Error('Debe proporcionar un paquete de licencia (ERO-PKG) o seleccionar la licencia activa.');
+  }
+
+  /**
+   * Calcula el costo diferencial de actualización o renovación de una licencia ya emitida
+   */
+  static calculateUpgradeOrRenewalCost(
+    current: DecodedLicenseSummary,
+    input: UpgradeLicenseInput,
+    ratesInput?: LicensePricingRates
+  ): LicenseCostBreakdown {
+    const rates = ratesInput || DEFAULT_LICENSE_PRICING_RATES;
+    const isPerpetual = input.newType === 'perpetua';
+    const months = input.addMonths > 0 ? input.addMonths : 12;
+    const factor = isPerpetual ? 1 : months / 12;
+    const items: LicenseCostItem[] = [];
+
+    let typeCost = 0;
+    if (current.type !== 'perpetua' && isPerpetual) {
+      typeCost = rates.basePerpetuaUSD || 500;
+      items.push({
+        concept: 'Actualización de Modalidad a Licencia Perpetua Enterprise',
+        category: 'TYPE',
+        quantity: 1,
+        unitPrice: typeCost,
+        subtotal: typeCost,
+      });
+    } else if (!isPerpetual && input.addMonths > 0) {
+      typeCost = Math.round((rates.baseAnnualTemporalUSD || 120) * (input.addMonths / 12) * 100) / 100;
+      items.push({
+        concept: current.isExpired
+          ? `Renovación de Licencia Vencida (+${input.addMonths} meses)`
+          : `Extensión de Vigencia Temporal (+${input.addMonths} meses)`,
+        category: 'TYPE',
+        quantity: 1,
+        unitPrice: typeCost,
+        subtotal: typeCost,
+      });
+    }
+
+    let usersCost = 0;
+    if (input.newMaxUsers === 0 && current.maxUsers !== 0) {
+      usersCost = isPerpetual
+        ? (rates.unlimitedUsersPerpetuaUSD ?? 350)
+        : Math.round((rates.unlimitedUsersTemporalUSD ?? 150) * factor * 100) / 100;
+      items.push({
+        concept: 'Ampliación a Usuarios Concurrentes Ilimitados',
+        category: 'USERS',
+        quantity: 1,
+        unitPrice: usersCost,
+        subtotal: usersCost,
+      });
+    } else if (input.newMaxUsers > current.maxUsers && current.maxUsers > 0) {
+      const deltaUsers = input.newMaxUsers - current.maxUsers;
+      const unitUserPrice = isPerpetual
+        ? (rates.extraUserPerpetuaUSD ?? 35)
+        : Math.round((rates.extraUserTemporalUSD ?? 12) * factor * 100) / 100;
+      usersCost = Math.round(deltaUsers * unitUserPrice * 100) / 100;
+      items.push({
+        concept: `Usuarios Adicionales (+${deltaUsers}, de ${current.maxUsers} a ${input.newMaxUsers})`,
+        category: 'USERS',
+        quantity: deltaUsers,
+        unitPrice: unitUserPrice,
+        subtotal: usersCost,
+      });
+    }
+
+    let branchesCost = 0;
+    if (input.newMaxBranches === 0 && current.maxBranches !== 0) {
+      branchesCost = isPerpetual
+        ? (rates.unlimitedBranchesPerpetuaUSD ?? 400)
+        : Math.round((rates.unlimitedBranchesTemporalUSD ?? 180) * factor * 100) / 100;
+      items.push({
+        concept: 'Ampliación a Localidades / Sucursales Ilimitadas',
+        category: 'BRANCHES',
+        quantity: 1,
+        unitPrice: branchesCost,
+        subtotal: branchesCost,
+      });
+    } else if (input.newMaxBranches > current.maxBranches && current.maxBranches > 0) {
+      const deltaBranches = input.newMaxBranches - current.maxBranches;
+      const unitBranchPrice = isPerpetual
+        ? (rates.extraBranchPerpetuaUSD ?? 80)
+        : Math.round((rates.extraBranchTemporalUSD ?? 36) * factor * 100) / 100;
+      branchesCost = Math.round(deltaBranches * unitBranchPrice * 100) / 100;
+      items.push({
+        concept: `Localidades / Sucursales Adicionales (+${deltaBranches}, de ${current.maxBranches} a ${input.newMaxBranches})`,
+        category: 'BRANCHES',
+        quantity: deltaBranches,
+        unitPrice: unitBranchPrice,
+        subtotal: branchesCost,
+      });
+    }
+
+    let modulesCost = 0;
+    const advancedModulesPricing = rates.modules || DEFAULT_LICENSE_PRICING_RATES.modules;
+    const currentSet = new Set(current.modulesAllowed || []);
+    const expandedRequested = input.modulesAllowed.includes('*')
+      ? Object.keys(advancedModulesPricing)
+      : input.modulesAllowed;
+
+    for (const modKey of expandedRequested) {
+      if (currentSet.has('*') || currentSet.has(modKey)) continue;
+      const p = advancedModulesPricing[modKey];
+      if (p) {
+        const customPrice = input.customModulePrices?.[modKey];
+        const defaultPrice = isPerpetual
+          ? p.perpetuaUSD
+          : Math.round(p.temporalUSD * factor * 100) / 100;
+        const modPrice =
+          typeof customPrice === 'number' && !Number.isNaN(customPrice) && customPrice >= 0
+            ? Math.round(customPrice * 100) / 100
+            : defaultPrice;
+        modulesCost = Math.round((modulesCost + modPrice) * 100) / 100;
+        items.push({
+          concept: `Módulo Nuevo Agregado: ${p.label}`,
+          category: 'MODULES',
+          quantity: 1,
+          unitPrice: modPrice,
+          subtotal: modPrice,
+        });
+      }
+    }
+
+    let supportCost = 0;
+    if (!current.hasSupport && input.hasSupport && isPerpetual) {
+      supportCost = rates.supportPerpetuaUSD ?? 80;
+      items.push({
+        concept: 'Activación de Póliza de Soporte Técnico Prioritario',
+        category: 'SUPPORT',
+        quantity: 1,
+        unitPrice: supportCost,
+        subtotal: supportCost,
+      });
+    }
+
+    const subtotal = Math.round((typeCost + usersCost + branchesCost + modulesCost + supportCost) * 100) / 100;
+    const discount = Math.max(0, Number(input.discount) || 0);
+    let totalCost = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
+
+    if (typeof input.manualTotalCost === 'number' && input.manualTotalCost >= 0) {
+      totalCost = input.manualTotalCost;
+      const diff = subtotal - totalCost;
+      if (diff !== 0) {
+        items.push({
+          concept: diff > 0 ? 'Ajuste / Descuento Comercial Acordado' : 'Ajuste Comercial Especial',
+          category: diff > 0 ? 'DISCOUNT' : 'CUSTOM',
+          quantity: 1,
+          unitPrice: -diff,
+          subtotal: -diff,
+        });
+      }
+    }
+
+    return {
+      currency: 'USD',
+      typeCost,
+      usersCost,
+      branchesCost,
+      modulesCost,
+      supportCost,
+      subtotal,
+      discount,
+      totalCost,
+      billingPeriod: isPerpetual
+        ? 'Actualización a Perpetua'
+        : input.addMonths > 0
+          ? `Renovación / Ampliación (${input.addMonths} Meses)`
+          : 'Ampliación de Capacidad',
+      items,
+    };
+  }
+
+  /**
+   * Emite una licencia actualizada o renovada a partir de una licencia existente
+   */
+  static async upgradeOrRenewLicense(
+    input: UpgradeLicenseInput,
+    activeCompanyId?: string
+  ): Promise<{
+    licenseKey: string;
+    licensePackage: string;
+    pdfBase64: string;
+    costBreakdown: LicenseCostBreakdown;
+    expiresAt: string | null;
+    previousSummary: DecodedLicenseSummary;
+  }> {
+    const current = await this.decodeExistingLicense({
+      licensePackage: input.currentLicensePackage,
+      companyId: input.companyId || activeCompanyId,
+    });
+
+    const rates = await this.getPricingRates();
+    const costBreakdown = this.calculateUpgradeOrRenewalCost(current, input, rates);
+
+    const companyName = (input.companyName || current.companyName || '').trim().toUpperCase();
+    const companyRif = (input.companyRif ?? current.companyRif ?? '').toString().trim().toUpperCase();
+    const hardwareFingerprint = (input.hardwareFingerprint || current.hardwareFingerprint).trim().toUpperCase();
+
+    let newExpiresAt: Date | null = null;
+    let durationMonthsForPdf = 12;
+    if (input.newType === 'temporal') {
+      const baseDate =
+        input.renewFromToday || current.isExpired || !current.expiresAt
+          ? new Date()
+          : new Date(current.expiresAt);
+      if (input.addMonths > 0) {
+        baseDate.setMonth(baseDate.getMonth() + input.addMonths);
+        durationMonthsForPdf = input.addMonths;
+      } else if (current.expiresAt && !current.isExpired) {
+        const diffMonths = Math.max(
+          1,
+          Math.round((baseDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24 * 30))
+        );
+        durationMonthsForPdf = diffMonths;
+      } else {
+        baseDate.setMonth(baseDate.getMonth() + 12);
+        durationMonthsForPdf = 12;
+      }
+      newExpiresAt = baseDate;
+    }
+
+    const readableKey = this.generateLicenseKey(hardwareFingerprint, input.newType);
+    const payload = {
+      v: 2,
+      fp: hardwareFingerprint,
+      companyName,
+      companyRif,
+      type: input.newType,
+      expiresAt: newExpiresAt ? newExpiresAt.toISOString() : null,
+      maxUsers: input.newMaxUsers,
+      maxBranches: input.newMaxBranches,
+      hasSupport: Boolean(input.hasSupport),
+      modules: input.modulesAllowed,
+      issuedAt: new Date().toISOString(),
+      licenseKey: readableKey,
+      totalCost: costBreakdown.totalCost,
+      costBreakdown,
+      upgradedFromKey: current.licenseKey,
+    };
+
+    const licensePackage = this.signLicensePackage(payload);
+    const applyToCompanyId = input.applyNow ? activeCompanyId : undefined;
+
+    if (applyToCompanyId) {
+      await this.activateLicense(applyToCompanyId, {
+        licenseKey: licensePackage,
+        hardwareFingerprint,
+      });
+    }
+
+    const now = new Date();
+    const daysRemaining = newExpiresAt
+      ? Math.max(0, Math.ceil((newExpiresAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
+      : null;
+
+    const licenseInfo: LicenseInfo = {
+      id: crypto.randomUUID(),
+      companyId: applyToCompanyId || 'external-company',
+      companyName,
+      companyRif,
+      licenseKey: readableKey,
+      type: input.newType,
+      expiresAt: newExpiresAt ? newExpiresAt.toISOString() : null,
+      hardwareFingerprint,
+      modulesAllowed: input.modulesAllowed,
+      maxUsers: input.newMaxUsers,
+      maxBranches: input.newMaxBranches,
+      hasSupport: Boolean(input.hasSupport),
+      isActive: true,
+      status: 'ACTIVE',
+      daysRemaining,
+      totalCost: costBreakdown.totalCost,
+      costBreakdown,
+    };
+
+    const pdfBuffer = LicensesPdfEngine.generateLicenseCertificatePDF(
+      licenseInfo,
+      costBreakdown,
+      licensePackage
+    );
+
+    return {
+      licenseKey: readableKey,
+      licensePackage,
+      pdfBase64: pdfBuffer.toString('base64'),
+      costBreakdown,
+      expiresAt: newExpiresAt ? newExpiresAt.toISOString() : null,
+      previousSummary: current,
+    };
   }
 }
