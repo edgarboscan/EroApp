@@ -65,6 +65,12 @@ export interface CashRegisterConfigItem {
   code: string;
   name: string;
   fiscalPrinterSerial?: string | null;
+  fiscalPrinterBrand?: "BIXOLON_HKA" | "THE_FACTORY_HKA" | "HASAR" | "EPSON_FISCAL" | "BEMATECH" | "PNP" | "GENERIC";
+  fiscalPrinterModel?: string | null;
+  fiscalPrinterConnection?: "SERIAL_COM" | "USB_VIRTUAL_COM" | "TCP_IP" | "WINDOWS_SPOOLER" | "WEB_SERIAL";
+  fiscalPrinterPort?: string | null;
+  fiscalPrinterBaudRate?: number;
+  fiscalPrinterBridgeUrl?: string | null;
   invoiceMode: "fiscal_printer" | "normal_printer";
   ticketPrinterType?: "thermal_80mm" | "thermal_58mm" | "generic_esc_pos" | "windows_spooler" | "pdf_virtual";
   ticketPrinterName?: string | null;
@@ -545,6 +551,8 @@ export const CompanyConfigView: React.FC = () => {
     retentionPeriodYears: 5,
     compositeCostSource: "COST_PRICE",
     showRawMaterialsInPos: false,
+    salesBookSource: "INVOICES",
+    requireApprovalDuplicateZ: true,
   });
 
   // Modales
@@ -565,6 +573,12 @@ export const CompanyConfigView: React.FC = () => {
     name: "",
     isFiscal: false,
     fiscalPrinterSerial: "",
+    fiscalPrinterBrand: "BIXOLON_HKA" as "BIXOLON_HKA" | "THE_FACTORY_HKA" | "HASAR" | "EPSON_FISCAL" | "BEMATECH" | "PNP" | "GENERIC",
+    fiscalPrinterModel: "",
+    fiscalPrinterConnection: "SERIAL_COM" as "SERIAL_COM" | "USB_VIRTUAL_COM" | "TCP_IP" | "WINDOWS_SPOOLER" | "WEB_SERIAL",
+    fiscalPrinterPort: "",
+    fiscalPrinterBaudRate: 9600,
+    fiscalPrinterBridgeUrl: "",
     ticketPrinterType: "thermal_80mm" as "thermal_80mm" | "thermal_58mm" | "generic_esc_pos" | "windows_spooler" | "pdf_virtual",
     ticketPrinterName: "",
     ticketPrintMode: "prompt" as "direct" | "prompt",
@@ -578,6 +592,121 @@ export const CompanyConfigView: React.FC = () => {
     Array<{ id: string; name: string }>
   >([]);
   const [isSavingRegister, setIsSavingRegister] = useState(false);
+  const [detectingFiscalPorts, setDetectingFiscalPorts] = useState(false);
+  const [testingFiscalPrinter, setTestingFiscalPrinter] = useState(false);
+  const [detectedFiscalHardware, setDetectedFiscalHardware] = useState<{
+    serialPorts: Array<{ port: string; device: string; fiscalSerial?: string | null }>;
+    printers: Array<{ name: string; portName: string; driverName: string }>;
+  }>({ serialPorts: [], printers: [] });
+
+  const handleDetectFiscalHardware = async () => {
+    setDetectingFiscalPorts(true);
+    try {
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/pos/fiscal-printers/detect", { headers });
+      const json = await res.json();
+      if (res.ok && json.success && json.data) {
+        const serialPorts: Array<{ port: string; device: string; fiscalSerial?: string | null }> =
+          Array.isArray(json.data.serialPorts) ? json.data.serialPorts : [];
+        const printers = Array.isArray(json.data.printers) ? json.data.printers : [];
+        setDetectedFiscalHardware({
+          serialPorts,
+          printers,
+        });
+
+        const portWithSerial = serialPorts.find((sp) => Boolean(sp.fiscalSerial));
+        const detectedSerial: string | null =
+          json.data.detectedSerial || portWithSerial?.fiscalSerial || null;
+
+        if (detectedSerial || portWithSerial) {
+          setRegisterForm((prev) => ({
+            ...prev,
+            fiscalPrinterSerial: detectedSerial
+              ? detectedSerial.toUpperCase()
+              : prev.fiscalPrinterSerial,
+            fiscalPrinterPort:
+              !prev.fiscalPrinterPort && portWithSerial
+                ? portWithSerial.port
+                : prev.fiscalPrinterPort,
+          }));
+        }
+
+        const total = serialPorts.length + printers.length;
+        if (total > 0) {
+          toast.success(
+            `Detectados ${serialPorts.length} puertos COM y ${printers.length} impresoras en el equipo${
+              detectedSerial ? `. Serial fiscal obtenido: ${detectedSerial}` : ""
+            }`
+          );
+        } else {
+          toast.info("No se detectaron puertos COM ni impresoras activas en el servidor");
+        }
+      } else {
+        toast.error(json?.error?.message || "No se pudo detectar hardware");
+      }
+    } catch {
+      toast.error("Error de red al detectar puertos/impresoras");
+    } finally {
+      setDetectingFiscalPorts(false);
+    }
+  };
+
+  const handleTestFiscalConnection = async () => {
+    if (registerForm.fiscalPrinterConnection === "WEB_SERIAL") {
+      const navSerial = (navigator as any).serial;
+      if (!navSerial) {
+        toast.error("Este navegador no soporta Web Serial API. Use Chrome o Edge.");
+        return;
+      }
+      try {
+        const port = await navSerial.requestPort();
+        const info = port.getInfo?.() || {};
+        toast.success(
+          `Puerto USB/Serial autorizado en navegador (Vendor: ${info.usbVendorId || "N/A"})`
+        );
+      } catch {
+        toast.info("Selección de puerto Web Serial cancelada");
+      }
+      return;
+    }
+
+    setTestingFiscalPrinter(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/pos/fiscal-printers/test", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          connection: registerForm.fiscalPrinterConnection,
+          port: registerForm.fiscalPrinterPort,
+          baudRate: registerForm.fiscalPrinterBaudRate,
+          bridgeUrl: registerForm.fiscalPrinterBridgeUrl,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.data) {
+        if (json.data.ok) {
+          if (json.data.fiscalSerial) {
+            setRegisterForm((prev) => ({
+              ...prev,
+              fiscalPrinterSerial: String(json.data.fiscalSerial).toUpperCase(),
+            }));
+          }
+          toast.success(json.data.message);
+        } else {
+          toast.error(json.data.message);
+        }
+      } else {
+        toast.error(json?.error?.message || "Error al probar conexión");
+      }
+    } catch {
+      toast.error("Error de red al probar conexión de impresora fiscal");
+    } finally {
+      setTestingFiscalPrinter(false);
+    }
+  };
 
   // Formularios de modales
   const [branchForm, setBranchForm] = useState<BranchInput>({
@@ -841,6 +970,12 @@ export const CompanyConfigView: React.FC = () => {
       name: "",
       isFiscal: false,
       fiscalPrinterSerial: "",
+      fiscalPrinterBrand: "BIXOLON_HKA",
+      fiscalPrinterModel: "",
+      fiscalPrinterConnection: "SERIAL_COM",
+      fiscalPrinterPort: "",
+      fiscalPrinterBaudRate: 9600,
+      fiscalPrinterBridgeUrl: "",
       ticketPrinterType: "thermal_80mm",
       ticketPrinterName: "",
       ticketPrintMode: "prompt",
@@ -862,6 +997,12 @@ export const CompanyConfigView: React.FC = () => {
       name: reg.name,
       isFiscal: reg.invoiceMode === "fiscal_printer",
       fiscalPrinterSerial: reg.fiscalPrinterSerial || "",
+      fiscalPrinterBrand: reg.fiscalPrinterBrand || "BIXOLON_HKA",
+      fiscalPrinterModel: reg.fiscalPrinterModel || "",
+      fiscalPrinterConnection: reg.fiscalPrinterConnection || "SERIAL_COM",
+      fiscalPrinterPort: reg.fiscalPrinterPort || "",
+      fiscalPrinterBaudRate: reg.fiscalPrinterBaudRate || 9600,
+      fiscalPrinterBridgeUrl: reg.fiscalPrinterBridgeUrl || "",
       ticketPrinterType: reg.ticketPrinterType || "thermal_80mm",
       ticketPrinterName: reg.ticketPrinterName || "",
       ticketPrintMode: reg.ticketPrintMode || "prompt",
@@ -903,6 +1044,18 @@ export const CompanyConfigView: React.FC = () => {
           : "normal_printer",
         fiscalPrinterSerial: registerForm.isFiscal
           ? registerForm.fiscalPrinterSerial.trim().toUpperCase()
+          : null,
+        fiscalPrinterBrand: registerForm.fiscalPrinterBrand,
+        fiscalPrinterModel: registerForm.isFiscal
+          ? registerForm.fiscalPrinterModel.trim() || null
+          : null,
+        fiscalPrinterConnection: registerForm.fiscalPrinterConnection,
+        fiscalPrinterPort: registerForm.isFiscal
+          ? registerForm.fiscalPrinterPort.trim() || null
+          : null,
+        fiscalPrinterBaudRate: Number(registerForm.fiscalPrinterBaudRate || 9600),
+        fiscalPrinterBridgeUrl: registerForm.isFiscal
+          ? registerForm.fiscalPrinterBridgeUrl.trim() || null
           : null,
         ticketPrinterType: !registerForm.isFiscal
           ? registerForm.ticketPrinterType
@@ -2472,7 +2625,8 @@ export const CompanyConfigView: React.FC = () => {
                                   Fiscal: {r.fiscalPrinterSerial || "Conectada"}
                                 </Badge>
                                 <span className="text-[10px] text-neutral-400 dark:text-neutral-500">
-                                  Factura Fiscal Homologada SENIAT
+                                  {r.fiscalPrinterBrand || "BIXOLON_HKA"}
+                                  {r.fiscalPrinterPort ? ` • ${r.fiscalPrinterPort}` : " • Homologada SENIAT"}
                                 </span>
                               </div>
                             ) : (
@@ -2828,6 +2982,58 @@ export const CompanyConfigView: React.FC = () => {
                       mostrarán en el catálogo de ventas del POS. Si está
                       desactivado, se ocultarán del POS para evitar ventas
                       accidentales de insumos.
+                    </span>
+                  </label>
+                </div>
+
+                <div className="pt-3 border-t border-neutral-200 dark:border-neutral-700 space-y-2">
+                  <label className="block text-xs font-bold text-neutral-900 dark:text-neutral-100">
+                    Fuente del Libro de Ventas (SENIAT)
+                  </label>
+                  <SearchableSelect
+                    value={rules.salesBookSource || "INVOICES"}
+                    onChange={(e) =>
+                      setRules({
+                        ...rules,
+                        salesBookSource: e.target.value as "INVOICES" | "FISCAL_Z",
+                      })
+                    }
+                    className="w-full h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 text-xs text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
+                  >
+                    <option value="INVOICES">
+                      Por Facturas Emitidas del Sistema (Detalle por Factura)
+                    </option>
+                    <option value="FISCAL_Z">
+                      Por Información del Reporte Z Fiscal (Memoria Fiscal Diaria)
+                    </option>
+                  </SearchableSelect>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    Si selecciona <strong>Reporte Z Fiscal</strong>, al generar el cierre Z se consultará la memoria fiscal de la impresora, se guardará automáticamente en base de datos y el Libro de Ventas se alimentará con los resúmenes Z diarios.
+                  </p>
+                </div>
+
+                <div className="flex items-start gap-3 pt-3 border-t border-neutral-200 dark:border-neutral-700">
+                  <input
+                    type="checkbox"
+                    id="requireApprovalDuplicateZ"
+                    checked={Boolean(rules.requireApprovalDuplicateZ !== false)}
+                    onChange={(e) =>
+                      setRules({
+                        ...rules,
+                        requireApprovalDuplicateZ: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 border-neutral-300 dark:border-neutral-700 mt-0.5"
+                  />
+                  <label
+                    htmlFor="requireApprovalDuplicateZ"
+                    className="text-xs cursor-pointer"
+                  >
+                    <span className="font-bold text-neutral-900 dark:text-neutral-100 block">
+                      Requerir Aprobación de Supervisor para Repetir Reporte Z del Día
+                    </span>
+                    <span className="text-neutral-500 dark:text-neutral-400">
+                      Si ya se emitió un Reporte Z hoy en la misma caja, exige credenciales de supervisor para sacarlo nuevamente. Si está desactivado, solo preguntará confirmación al cajero.
                     </span>
                   </label>
                 </div>
@@ -3940,25 +4146,226 @@ export const CompanyConfigView: React.FC = () => {
               </div>
 
               {registerForm.isFiscal && (
-                <div className="pt-2 border-t border-neutral-200 dark:border-neutral-700">
-                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
-                    Serial de la Impresora Fiscal SENIAT *
-                  </label>
-                  <Input
-                    placeholder="ej: Z1B89201928 / Z5A8812341"
-                    value={registerForm.fiscalPrinterSerial}
-                    onChange={(e) =>
-                      setRegisterForm({
-                        ...registerForm,
-                        fiscalPrinterSerial: e.target.value.toUpperCase(),
-                      })
-                    }
-                    required={registerForm.isFiscal}
-                  />
-                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
-                    Ingrese el número de serie troquelado en la máquina fiscal
-                    homologada ante el SENIAT.
-                  </p>
+                <div className="pt-3 border-t border-neutral-200 dark:border-neutral-700 space-y-3">
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                      Serial de la Impresora Fiscal SENIAT *
+                    </label>
+                    <Input
+                      placeholder="ej: Z1B89201928 / Z5A8812341"
+                      value={registerForm.fiscalPrinterSerial}
+                      onChange={(e) =>
+                        setRegisterForm({
+                          ...registerForm,
+                          fiscalPrinterSerial: e.target.value.toUpperCase(),
+                        })
+                      }
+                      required={registerForm.isFiscal}
+                    />
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
+                      Ingrese el número de serie troquelado en la máquina fiscal homologada ante el SENIAT.
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-lg border border-sky-200 dark:border-sky-800/60 bg-sky-50/50 dark:bg-sky-950/20 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
+                        <Printer className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                        Conexión de Impresora Fiscal en el Equipo
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={detectingFiscalPorts}
+                          onClick={handleDetectFiscalHardware}
+                          className="text-[11px] h-7"
+                        >
+                          {detectingFiscalPorts ? "Detectando..." : "Detectar en Equipo"}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={testingFiscalPrinter}
+                          onClick={handleTestFiscalConnection}
+                          className="text-[11px] h-7"
+                        >
+                          {testingFiscalPrinter ? "Probando..." : "Probar Conexión"}
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                          Marca / Protocolo Fiscal
+                        </label>
+                        <SearchableSelect
+                          value={registerForm.fiscalPrinterBrand}
+                          onChange={(e) =>
+                            setRegisterForm({
+                              ...registerForm,
+                              fiscalPrinterBrand: e.target.value as any,
+                            })
+                          }
+                          className="w-full h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 text-xs text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
+                        >
+                          <option value="BIXOLON_HKA">Bixolon / The Factory HKA (TFHKA)</option>
+                          <option value="THE_FACTORY_HKA">The Factory HKA (HKA-80 / PP9)</option>
+                          <option value="HASAR">Hasar Fiscal</option>
+                          <option value="EPSON_FISCAL">Epson Fiscal (TM-T81F / TM-T900F)</option>
+                          <option value="BEMATECH">Bematech Fiscal</option>
+                          <option value="PNP">PNP Fiscal</option>
+                          <option value="GENERIC">Genérica / Otro Protocolo</option>
+                        </SearchableSelect>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                          Modelo del Equipo (Opcional)
+                        </label>
+                        <Input
+                          placeholder="ej: SRP-350, SRP-812, HKA-80, PP9"
+                          value={registerForm.fiscalPrinterModel}
+                          onChange={(e) =>
+                            setRegisterForm({
+                              ...registerForm,
+                              fiscalPrinterModel: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                          Tipo de Conexión *
+                        </label>
+                        <SearchableSelect
+                          value={registerForm.fiscalPrinterConnection}
+                          onChange={(e) =>
+                            setRegisterForm({
+                              ...registerForm,
+                              fiscalPrinterConnection: e.target.value as any,
+                            })
+                          }
+                          className="w-full h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 text-xs text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
+                        >
+                          <option value="SERIAL_COM">Puerto Serie RS-232 (COM1, COM2...)</option>
+                          <option value="USB_VIRTUAL_COM">Cable USB a Serial Virtual (COM)</option>
+                          <option value="TCP_IP">Red Ethernet / TCP-IP (IP:Puerto)</option>
+                          <option value="WINDOWS_SPOOLER">Impresora Instalada en Windows</option>
+                          <option value="WEB_SERIAL">Web Serial API (Puerto USB en Chrome/Edge)</option>
+                        </SearchableSelect>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                          Velocidad (Baudios)
+                        </label>
+                        <SearchableSelect
+                          value={String(registerForm.fiscalPrinterBaudRate)}
+                          onChange={(e) =>
+                            setRegisterForm({
+                              ...registerForm,
+                              fiscalPrinterBaudRate: Number(e.target.value) || 9600,
+                            })
+                          }
+                          className="w-full h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 text-xs text-neutral-900 dark:text-neutral-100 focus-visible:ring-2 focus-visible:ring-sky-500"
+                        >
+                          <option value="9600">9600 bps (Estándar TFHKA / Bixolon)</option>
+                          <option value="19200">19200 bps</option>
+                          <option value="38400">38400 bps</option>
+                          <option value="57600">57600 bps</option>
+                          <option value="115200">115200 bps</option>
+                        </SearchableSelect>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                          Puerto / Dirección IP / Cola Windows
+                        </label>
+                        <Input
+                          placeholder={
+                            registerForm.fiscalPrinterConnection === "TCP_IP"
+                              ? "ej: 192.168.1.150:9100"
+                              : registerForm.fiscalPrinterConnection === "WINDOWS_SPOOLER"
+                                ? "ej: BIXOLON SRP-350"
+                                : "ej: COM3"
+                          }
+                          value={registerForm.fiscalPrinterPort}
+                          onChange={(e) =>
+                            setRegisterForm({
+                              ...registerForm,
+                              fiscalPrinterPort: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                          URL Puente Fiscal Local (Opcional)
+                        </label>
+                        <Input
+                          placeholder="ej: http://127.0.0.1:8085"
+                          value={registerForm.fiscalPrinterBridgeUrl}
+                          onChange={(e) =>
+                            setRegisterForm({
+                              ...registerForm,
+                              fiscalPrinterBridgeUrl: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    {(detectedFiscalHardware.serialPorts.length > 0 ||
+                      detectedFiscalHardware.printers.length > 0) && (
+                      <div className="pt-2 border-t border-sky-200/70 dark:border-sky-800/50 space-y-1.5">
+                        <span className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 block">
+                          Puertos e Impresoras detectados (clic para asignar):
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {detectedFiscalHardware.serialPorts.map((sp) => (
+                            <button
+                              key={sp.port}
+                              type="button"
+                              onClick={() =>
+                                setRegisterForm({
+                                  ...registerForm,
+                                  fiscalPrinterPort: sp.port,
+                                  ...(sp.fiscalSerial
+                                    ? { fiscalPrinterSerial: sp.fiscalSerial.toUpperCase() }
+                                    : {}),
+                                })
+                              }
+                              className="px-2 py-1 text-[11px] font-mono rounded-lg border border-sky-300 dark:border-sky-700 bg-white dark:bg-neutral-800 hover:bg-sky-50 dark:hover:bg-sky-900/40 text-sky-700 dark:text-sky-300 cursor-pointer focus-visible:ring-2"
+                            >
+                              {sp.port} ({sp.device.split("\\").pop()})
+                              {sp.fiscalSerial ? ` • Serial: ${sp.fiscalSerial}` : ""}
+                            </button>
+                          ))}
+                          {detectedFiscalHardware.printers.map((pr) => (
+                            <button
+                              key={pr.name}
+                              type="button"
+                              onClick={() =>
+                                setRegisterForm({
+                                  ...registerForm,
+                                  fiscalPrinterPort: pr.name,
+                                })
+                              }
+                              className="px-2 py-1 text-[11px] rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 cursor-pointer focus-visible:ring-2"
+                            >
+                              {pr.name} ({pr.portName})
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 

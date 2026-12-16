@@ -14,6 +14,10 @@ import {
   canAuthorizeOperations,
 } from '@ero/shared';
 import crypto from 'crypto';
+import net from 'net';
+import fs from 'fs';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import argon2 from 'argon2';
 import { AccountingAutoPostingService } from '../accounting/accounting-auto-posting.service';
 import { deductSaleStockWithRecipesAndAddons } from '../inventory/inventoryDeduction.helper';
@@ -107,6 +111,36 @@ export class POSService {
     return { success: true, id };
   }
 
+  private static fiscalInvoiceColsChecked = false;
+  private static async ensureFiscalInvoiceColumns(): Promise<void> {
+    if (this.fiscalInvoiceColsChecked) return;
+    try {
+      const cols = await query<any>(`
+        SELECT COLUMN_NAME
+        FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_NAME = 'sales_invoices' AND COLUMN_NAME IN (
+          'fiscal_printed', 'fiscal_printed_at', 'fiscal_print_attempts', 'fiscal_print_error'
+        )
+      `);
+      const existing = cols.map((c: any) => (c.COLUMN_NAME || c.column_name || '').toLowerCase());
+      if (!existing.includes('fiscal_printed')) {
+        await query(`ALTER TABLE sales_invoices ADD COLUMN fiscal_printed TINYINT(1) NOT NULL DEFAULT 0`).catch(() => {});
+      }
+      if (!existing.includes('fiscal_printed_at')) {
+        await query(`ALTER TABLE sales_invoices ADD COLUMN fiscal_printed_at DATETIME NULL`).catch(() => {});
+      }
+      if (!existing.includes('fiscal_print_attempts')) {
+        await query(`ALTER TABLE sales_invoices ADD COLUMN fiscal_print_attempts INT NOT NULL DEFAULT 0`).catch(() => {});
+      }
+      if (!existing.includes('fiscal_print_error')) {
+        await query(`ALTER TABLE sales_invoices ADD COLUMN fiscal_print_error VARCHAR(255) NULL`).catch(() => {});
+      }
+      this.fiscalInvoiceColsChecked = true;
+    } catch {
+      this.fiscalInvoiceColsChecked = true;
+    }
+  }
+
   private static cashRegisterColsChecked = false;
   private static async ensureCashRegisterColumns(): Promise<void> {
     if (this.cashRegisterColsChecked) return;
@@ -114,7 +148,11 @@ export class POSService {
       const cols = await query<any>(`
         SELECT COLUMN_NAME 
         FROM INFORMATION_SCHEMA.COLUMNS 
-        WHERE TABLE_NAME = 'cash_registers' AND COLUMN_NAME IN ('ticket_printer_type', 'ticket_printer_name', 'ticket_print_mode')
+        WHERE TABLE_NAME = 'cash_registers' AND COLUMN_NAME IN (
+          'ticket_printer_type', 'ticket_printer_name', 'ticket_print_mode',
+          'fiscal_printer_brand', 'fiscal_printer_model', 'fiscal_printer_connection',
+          'fiscal_printer_port', 'fiscal_printer_baud_rate', 'fiscal_printer_bridge_url'
+        )
       `);
       const existing = cols.map((c: any) => (c.COLUMN_NAME || c.column_name || '').toLowerCase());
       if (!existing.includes('ticket_printer_type')) {
@@ -125,6 +163,24 @@ export class POSService {
       }
       if (!existing.includes('ticket_print_mode')) {
         await query(`ALTER TABLE cash_registers ADD COLUMN ticket_print_mode VARCHAR(20) NOT NULL DEFAULT 'prompt'`).catch(() => {});
+      }
+      if (!existing.includes('fiscal_printer_brand')) {
+        await query(`ALTER TABLE cash_registers ADD COLUMN fiscal_printer_brand VARCHAR(40) NOT NULL DEFAULT 'BIXOLON_HKA'`).catch(() => {});
+      }
+      if (!existing.includes('fiscal_printer_model')) {
+        await query(`ALTER TABLE cash_registers ADD COLUMN fiscal_printer_model VARCHAR(80) DEFAULT NULL`).catch(() => {});
+      }
+      if (!existing.includes('fiscal_printer_connection')) {
+        await query(`ALTER TABLE cash_registers ADD COLUMN fiscal_printer_connection VARCHAR(40) NOT NULL DEFAULT 'SERIAL_COM'`).catch(() => {});
+      }
+      if (!existing.includes('fiscal_printer_port')) {
+        await query(`ALTER TABLE cash_registers ADD COLUMN fiscal_printer_port VARCHAR(120) DEFAULT NULL`).catch(() => {});
+      }
+      if (!existing.includes('fiscal_printer_baud_rate')) {
+        await query(`ALTER TABLE cash_registers ADD COLUMN fiscal_printer_baud_rate INT NOT NULL DEFAULT 9600`).catch(() => {});
+      }
+      if (!existing.includes('fiscal_printer_bridge_url')) {
+        await query(`ALTER TABLE cash_registers ADD COLUMN fiscal_printer_bridge_url VARCHAR(200) DEFAULT NULL`).catch(() => {});
       }
       this.cashRegisterColsChecked = true;
     } catch {
@@ -151,6 +207,8 @@ export class POSService {
 
     const rows = await query<any>(
       `SELECT cr.id, cr.branch_id, b.name as branch_name, cr.code, cr.name, cr.fiscal_printer_serial,
+              cr.fiscal_printer_brand, cr.fiscal_printer_model, cr.fiscal_printer_connection,
+              cr.fiscal_printer_port, cr.fiscal_printer_baud_rate, cr.fiscal_printer_bridge_url,
               cr.invoice_mode, cr.ticket_printer_type, cr.ticket_printer_name, cr.ticket_print_mode,
               cr.accepts_orders, cr.default_bank_account_ves_id, cr.default_bank_account_usd_id, cr.is_active,
               cr.warehouse_id, w.name as warehouse_name,
@@ -182,6 +240,12 @@ export class POSService {
       code: r.code,
       name: r.name,
       fiscalPrinterSerial: r.fiscal_printer_serial,
+      fiscalPrinterBrand: r.fiscal_printer_brand || 'BIXOLON_HKA',
+      fiscalPrinterModel: r.fiscal_printer_model || null,
+      fiscalPrinterConnection: r.fiscal_printer_connection || 'SERIAL_COM',
+      fiscalPrinterPort: r.fiscal_printer_port || null,
+      fiscalPrinterBaudRate: Number(r.fiscal_printer_baud_rate || 9600),
+      fiscalPrinterBridgeUrl: r.fiscal_printer_bridge_url || null,
       invoiceMode: r.invoice_mode,
       ticketPrinterType: r.ticket_printer_type || 'thermal_80mm',
       ticketPrinterName: r.ticket_printer_name || null,
@@ -227,6 +291,18 @@ export class POSService {
     const fiscalPrinterSerial = invoiceMode === 'fiscal_printer'
       ? (input.fiscalPrinterSerial?.trim() || null)
       : null;
+    const fiscalPrinterBrand = input.fiscalPrinterBrand || 'BIXOLON_HKA';
+    const fiscalPrinterModel = invoiceMode === 'fiscal_printer'
+      ? (input.fiscalPrinterModel?.trim() || null)
+      : null;
+    const fiscalPrinterConnection = input.fiscalPrinterConnection || 'SERIAL_COM';
+    const fiscalPrinterPort = invoiceMode === 'fiscal_printer'
+      ? (input.fiscalPrinterPort?.trim() || null)
+      : null;
+    const fiscalPrinterBaudRate = Number(input.fiscalPrinterBaudRate || 9600);
+    const fiscalPrinterBridgeUrl = invoiceMode === 'fiscal_printer'
+      ? (input.fiscalPrinterBridgeUrl?.trim() || null)
+      : null;
     const ticketPrinterType = invoiceMode === 'normal_printer'
       ? (input.ticketPrinterType || 'thermal_80mm')
       : 'thermal_80mm';
@@ -240,16 +316,24 @@ export class POSService {
 
     await query(
       `INSERT INTO cash_registers (
-        id, branch_id, code, name, fiscal_printer_serial, invoice_mode,
-        ticket_printer_type, ticket_printer_name, ticket_print_mode,
+        id, branch_id, code, name, fiscal_printer_serial,
+        fiscal_printer_brand, fiscal_printer_model, fiscal_printer_connection,
+        fiscal_printer_port, fiscal_printer_baud_rate, fiscal_printer_bridge_url,
+        invoice_mode, ticket_printer_type, ticket_printer_name, ticket_print_mode,
         accepts_orders, default_bank_account_ves_id, default_bank_account_usd_id, warehouse_id, is_active
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       [
         id,
         input.branchId,
         code,
         name,
         fiscalPrinterSerial,
+        fiscalPrinterBrand,
+        fiscalPrinterModel,
+        fiscalPrinterConnection,
+        fiscalPrinterPort,
+        fiscalPrinterBaudRate,
+        fiscalPrinterBridgeUrl,
         invoiceMode,
         ticketPrinterType,
         ticketPrinterName,
@@ -277,6 +361,12 @@ export class POSService {
       code,
       name,
       fiscalPrinterSerial,
+      fiscalPrinterBrand,
+      fiscalPrinterModel,
+      fiscalPrinterConnection,
+      fiscalPrinterPort,
+      fiscalPrinterBaudRate,
+      fiscalPrinterBridgeUrl,
       invoiceMode,
       ticketPrinterType,
       ticketPrinterName,
@@ -314,6 +404,27 @@ export class POSService {
     const fiscalPrinterSerial = invoiceMode === 'fiscal_printer'
       ? (input.fiscalPrinterSerial !== undefined ? input.fiscalPrinterSerial?.trim() || null : current.fiscal_printer_serial)
       : null;
+    const fiscalPrinterBrand =
+      input.fiscalPrinterBrand !== undefined
+        ? input.fiscalPrinterBrand
+        : (current.fiscal_printer_brand || 'BIXOLON_HKA');
+    const fiscalPrinterModel = invoiceMode === 'fiscal_printer'
+      ? (input.fiscalPrinterModel !== undefined ? (input.fiscalPrinterModel?.trim() || null) : (current.fiscal_printer_model || null))
+      : null;
+    const fiscalPrinterConnection =
+      input.fiscalPrinterConnection !== undefined
+        ? input.fiscalPrinterConnection
+        : (current.fiscal_printer_connection || 'SERIAL_COM');
+    const fiscalPrinterPort = invoiceMode === 'fiscal_printer'
+      ? (input.fiscalPrinterPort !== undefined ? (input.fiscalPrinterPort?.trim() || null) : (current.fiscal_printer_port || null))
+      : null;
+    const fiscalPrinterBaudRate =
+      input.fiscalPrinterBaudRate !== undefined
+        ? Number(input.fiscalPrinterBaudRate || 9600)
+        : Number(current.fiscal_printer_baud_rate || 9600);
+    const fiscalPrinterBridgeUrl = invoiceMode === 'fiscal_printer'
+      ? (input.fiscalPrinterBridgeUrl !== undefined ? (input.fiscalPrinterBridgeUrl?.trim() || null) : (current.fiscal_printer_bridge_url || null))
+      : null;
     const ticketPrinterType = invoiceMode === 'normal_printer'
       ? (input.ticketPrinterType !== undefined ? input.ticketPrinterType : (current.ticket_printer_type || 'thermal_80mm'))
       : (current.ticket_printer_type || 'thermal_80mm');
@@ -339,14 +450,18 @@ export class POSService {
 
     await query(
       `UPDATE cash_registers
-       SET code = ?, name = ?, fiscal_printer_serial = ?, invoice_mode = ?,
-           ticket_printer_type = ?, ticket_printer_name = ?, ticket_print_mode = ?,
+       SET code = ?, name = ?, fiscal_printer_serial = ?,
+           fiscal_printer_brand = ?, fiscal_printer_model = ?, fiscal_printer_connection = ?,
+           fiscal_printer_port = ?, fiscal_printer_baud_rate = ?, fiscal_printer_bridge_url = ?,
+           invoice_mode = ?, ticket_printer_type = ?, ticket_printer_name = ?, ticket_print_mode = ?,
            accepts_orders = ?, default_bank_account_ves_id = ?, default_bank_account_usd_id = ?,
            warehouse_id = ?, is_active = ?
        WHERE id = ?`,
       [
-        code, name, fiscalPrinterSerial, invoiceMode,
-        ticketPrinterType, ticketPrinterName, ticketPrintMode,
+        code, name, fiscalPrinterSerial,
+        fiscalPrinterBrand, fiscalPrinterModel, fiscalPrinterConnection,
+        fiscalPrinterPort, fiscalPrinterBaudRate, fiscalPrinterBridgeUrl,
+        invoiceMode, ticketPrinterType, ticketPrinterName, ticketPrintMode,
         acceptsOrders, defaultBankAccountIdVES, defaultBankAccountIdUSD,
         warehouseId, isActive, id
       ]
@@ -378,6 +493,12 @@ export class POSService {
       code,
       name,
       fiscalPrinterSerial,
+      fiscalPrinterBrand,
+      fiscalPrinterModel,
+      fiscalPrinterConnection,
+      fiscalPrinterPort,
+      fiscalPrinterBaudRate,
+      fiscalPrinterBridgeUrl,
       invoiceMode,
       ticketPrinterType,
       ticketPrinterName,
@@ -388,6 +509,1514 @@ export class POSService {
       allowedDepartmentIds: allowedDepartmentIds || [],
       isActive: Boolean(isActive),
     };
+  }
+
+  /**
+   * Extrae el serial fiscal SENIAT (ej. Z1B89201928) de la respuesta S1/S5 de una impresora TFHKA
+   */
+  private static extractFiscalSerialFromResponse(rawResponse?: string | null): string | null {
+    if (!rawResponse) return null;
+    const cleaned = rawResponse.replace(/[\x02\x03\x06\x15]/g, '').trim();
+    if (!cleaned) return null;
+
+    const parts = cleaned
+      .split(/[\r\n;\t]+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    // En formato estándar TFHKA S1, el campo 14 suele contener el Registro de Máquina Fiscal
+    if (parts[0]?.toUpperCase().startsWith('S1') && parts.length >= 15) {
+      const candidate = parts[14].toUpperCase();
+      if (/^[A-Z0-9]{6,16}$/.test(candidate) && !/^[JVGEP]-?\d{7,10}$/i.test(candidate)) {
+        return candidate;
+      }
+    }
+
+    // Búsqueda heurística de serial SENIAT típico (ej: Z1B89201928, Z5A8812341, Z7C...)
+    for (const part of parts) {
+      const token = part.toUpperCase();
+      if (/^[A-Z][0-9A-Z]{2}\d{6,10}$/.test(token) && !/^[JVGEP]\d{8,9}$/.test(token)) {
+        return token;
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Consulta el serial fiscal directamente en el equipo conectado (S1 y fallback S5)
+   */
+  private static async probeFiscalSerialOnPort(config: {
+    connection: string;
+    port?: string | null;
+    baudRate?: number;
+    bridgeUrl?: string | null;
+  }): Promise<string | null> {
+    try {
+      const s1 = await this.sendRawFiscalCommand(config, 'S1', true);
+      if (s1.ok && s1.rawResponse) {
+        const serialFromS1 = this.extractFiscalSerialFromResponse(s1.rawResponse);
+        if (serialFromS1) return serialFromS1;
+      }
+      const s5 = await this.sendRawFiscalCommand(config, 'S5', true);
+      if (s5.ok && s5.rawResponse) {
+        const serialFromS5 = this.extractFiscalSerialFromResponse(s5.rawResponse);
+        if (serialFromS5) return serialFromS5;
+      }
+    } catch {
+      // Puerto ocupado o no responde protocolo fiscal
+    }
+    return null;
+  }
+
+  /**
+   * Detecta puertos serie (COM / ttyUSB), impresoras instaladas e intenta leer el serial fiscal en el equipo
+   */
+  static async detectConnectedFiscalPorts(): Promise<{
+    serialPorts: Array<{ port: string; device: string; fiscalSerial?: string | null }>;
+    printers: Array<{ name: string; portName: string; driverName: string }>;
+    detectedSerial?: string | null;
+  }> {
+    const execFileAsync = promisify(execFile);
+    const serialPorts: Array<{ port: string; device: string; fiscalSerial?: string | null }> = [];
+    const printers: Array<{ name: string; portName: string; driverName: string }> = [];
+
+    if (process.platform === 'win32') {
+      try {
+        const { stdout } = await execFileAsync(
+          'reg',
+          ['query', 'HKLM\\HARDWARE\\DEVICEMAP\\SERIALCOMM'],
+          { timeout: 3000 }
+        );
+        for (const line of stdout.split(/\r?\n/)) {
+          const match = line.trim().match(/^(\S+)\s+REG_SZ\s+(\S+)$/i);
+          if (match) {
+            serialPorts.push({ device: match[1], port: match[2] });
+          }
+        }
+      } catch {
+        // Sin puertos serie registrados en SERIALCOMM
+      }
+
+      try {
+        const { stdout } = await execFileAsync(
+          'powershell',
+          [
+            '-NoProfile',
+            '-Command',
+            'Get-Printer | Select-Object Name,PortName,DriverName | ConvertTo-Json -Compress',
+          ],
+          { timeout: 5000 }
+        );
+        const trimmed = stdout.trim();
+        if (trimmed) {
+          const parsed = JSON.parse(trimmed);
+          const list = Array.isArray(parsed) ? parsed : [parsed];
+          for (const p of list) {
+            if (p?.Name) {
+              printers.push({
+                name: String(p.Name),
+                portName: String(p.PortName || ''),
+                driverName: String(p.DriverName || ''),
+              });
+            }
+          }
+        }
+      } catch {
+        // Ignorar si Get-Printer no está disponible
+      }
+    } else {
+      try {
+        const devFiles = fs.readdirSync('/dev');
+        for (const f of devFiles) {
+          if (/^(ttyUSB|ttyACM|ttyS)\d+$/.test(f)) {
+            serialPorts.push({ device: `/dev/${f}`, port: `/dev/${f}` });
+          }
+        }
+      } catch {
+        // Ignorar
+      }
+    }
+
+    let detectedSerial: string | null = null;
+    for (const sp of serialPorts.slice(0, 6)) {
+      const serial = await this.probeFiscalSerialOnPort({
+        connection: 'SERIAL_COM',
+        port: sp.port,
+        baudRate: 9600,
+      });
+      if (serial) {
+        sp.fiscalSerial = serial;
+        if (!detectedSerial) detectedSerial = serial;
+      }
+    }
+
+    return { serialPorts, printers, detectedSerial };
+  }
+
+  /**
+   * Prueba la conectividad hacia la impresora fiscal configurada (Puerto COM, TCP/IP, Spooler o Puente Local)
+   */
+  static async testFiscalPrinterConnection(input: {
+    connection: string;
+    port?: string | null;
+    baudRate?: number;
+    bridgeUrl?: string | null;
+  }): Promise<{ ok: boolean; message: string; fiscalSerial?: string | null }> {
+    const port = (input.port || '').trim();
+    const bridgeUrl = (input.bridgeUrl || '').trim();
+
+    if (bridgeUrl) {
+      try {
+        const cleanUrl = bridgeUrl.replace(/\/+$/, '');
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3000);
+        const res = await fetch(`${cleanUrl}/health`, { signal: controller.signal }).catch(() =>
+          fetch(cleanUrl, { signal: controller.signal })
+        );
+        clearTimeout(timer);
+        return {
+          ok: res.ok,
+          message: res.ok
+            ? `Puente fiscal local conectado (${cleanUrl}, HTTP ${res.status}).`
+            : `El puente fiscal respondió HTTP ${res.status}.`,
+        };
+      } catch (err: any) {
+        return {
+          ok: false,
+          message: `No se pudo contactar al puente fiscal en ${bridgeUrl}: ${err?.message || 'Timeout'}`,
+        };
+      }
+    }
+
+    if (input.connection === 'TCP_IP') {
+      if (!port) {
+        return { ok: false, message: 'Debe indicar la IP:Puerto (ej: 192.168.1.150:9100).' };
+      }
+      const [host, rawPort] = port.split(':');
+      const tcpPort = Number(rawPort || 9100);
+      if (!host || Number.isNaN(tcpPort) || tcpPort <= 0) {
+        return { ok: false, message: 'Formato TCP/IP inválido. Use IP:Puerto (ej: 192.168.1.150:9100).' };
+      }
+      return await new Promise((resolve) => {
+        const socket = net.createConnection({ host, port: tcpPort, timeout: 3000 });
+        socket.on('connect', () => {
+          socket.destroy();
+          resolve({ ok: true, message: `Conexión TCP exitosa con ${host}:${tcpPort}.` });
+        });
+        socket.on('timeout', () => {
+          socket.destroy();
+          resolve({ ok: false, message: `Tiempo agotado intentando conectar a ${host}:${tcpPort}.` });
+        });
+        socket.on('error', (err) => {
+          socket.destroy();
+          resolve({ ok: false, message: `Error TCP en ${host}:${tcpPort}: ${err.message}` });
+        });
+      });
+    }
+
+    if (input.connection === 'SERIAL_COM' || input.connection === 'USB_VIRTUAL_COM') {
+      if (!port) {
+        return { ok: false, message: 'Seleccione o escriba el puerto serie (ej: COM3).' };
+      }
+      const detected = await this.detectConnectedFiscalPorts();
+      const found = detected.serialPorts.find(
+        (s) => s.port.toUpperCase() === port.toUpperCase()
+      );
+      if (found) {
+        const fiscalSerial =
+          found.fiscalSerial ||
+          (await this.probeFiscalSerialOnPort({
+            connection: input.connection,
+            port: found.port,
+            baudRate: Number(input.baudRate || 9600),
+          }));
+        return {
+          ok: true,
+          fiscalSerial,
+          message: fiscalSerial
+            ? `Puerto ${found.port} (${found.device}) conectado. Serial fiscal detectado: ${fiscalSerial}.`
+            : `Puerto ${found.port} (${found.device}) detectado activo en el equipo (${input.baudRate || 9600} baudios).`,
+        };
+      }
+      return {
+        ok: false,
+        message: `El puerto ${port} no aparece activo actualmente en el equipo. Verifique cable USB/Serial o drivers.`,
+      };
+    }
+
+    if (input.connection === 'WINDOWS_SPOOLER') {
+      if (!port) {
+        return { ok: false, message: 'Indique el nombre de la impresora en Windows.' };
+      }
+      const detected = await this.detectConnectedFiscalPorts();
+      const found = detected.printers.find(
+        (p) => p.name.toLowerCase() === port.toLowerCase()
+      );
+      if (found) {
+        return {
+          ok: true,
+          message: `Impresora "${found.name}" encontrada en Windows (Puerto: ${found.portName}).`,
+        };
+      }
+      return {
+        ok: false,
+        message: `No se encontró la impresora "${port}" en la cola de Windows.`,
+      };
+    }
+
+    return {
+      ok: true,
+      message: 'Modo Web Serial configurado (la conexión se realiza directamente desde Chrome/Edge en la caja).',
+    };
+  }
+
+  /**
+   * Construye tramas TFHKA (STX + CMD + ETX + LRC) para impresoras fiscales VE (Bixolon / The Factory HKA / Emulador Fiscal)
+   */
+  private static buildTfhkaFrames(invoice: {
+    invoiceNumber: string;
+    customerRif?: string;
+    customerName?: string;
+    customerAddress?: string;
+    exchangeRate?: number;
+    items: Array<{
+      name: string;
+      quantity: number;
+      unitPrice: number;
+      taxRate: number;
+      discountPercent?: number;
+      addons?: Array<{
+        addonId?: string;
+        name: string;
+        priceUsd?: number;
+        quantity?: number;
+      }>;
+      comment?: string | null;
+    }>;
+    igtfAmount?: number;
+    totalVES: number;
+    fulfillmentType?: 'IN_STORE' | 'PICKUP' | 'DELIVERY';
+    deliveryFeeMode?: 'NONE' | 'INCLUDED_IN_INVOICE' | 'PAY_ON_DELIVERY';
+    deliveryFeeUsd?: number;
+  }): { commands: string[]; frames: Buffer[] } {
+    const cleanText = (s: string, maxLen: number) =>
+      (s || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\x20-\x7E]/g, ' ')
+        .trim()
+        .slice(0, maxLen);
+
+    const rate = Number(invoice.exchangeRate || 1);
+    const commands: string[] = [];
+
+    if (invoice.customerRif) {
+      commands.push(`iR*${cleanText(invoice.customerRif, 20)}`);
+    }
+    if (invoice.customerName) {
+      commands.push(`iS*${cleanText(invoice.customerName, 40)}`);
+    }
+    if (invoice.customerAddress) {
+      commands.push(`i01${cleanText(invoice.customerAddress, 40)}`);
+    }
+    commands.push(`i02Doc ERP: ${cleanText(invoice.invoiceNumber, 28)}`);
+
+    const pushProductCommand = (
+      name: string,
+      quantity: number,
+      unitPriceUsd: number,
+      taxRate: number,
+      discountPercent?: number
+    ) => {
+      const taxFlag =
+        taxRate >= 20
+          ? '#'
+          : taxRate >= 12
+            ? '!'
+            : taxRate > 0
+              ? '"'
+              : ' ';
+      const unitPriceVes = Math.max(0, Number(unitPriceUsd || 0) * rate);
+      const priceCents = Math.round(unitPriceVes * 100)
+        .toString()
+        .padStart(10, '0');
+      const qtyMilli = Math.round(Math.max(0.001, Number(quantity || 1)) * 1000)
+        .toString()
+        .padStart(8, '0');
+      const desc = cleanText(name, 40);
+      commands.push(`${taxFlag}${priceCents}${qtyMilli}${desc}`);
+
+      if (discountPercent && discountPercent > 0) {
+        const discHundredths = Math.min(9999, Math.round(discountPercent * 100))
+          .toString()
+          .padStart(4, '0');
+        commands.push(`p-${discHundredths}`);
+      }
+    };
+
+    for (const item of invoice.items) {
+      const addons = Array.isArray(item.addons) ? item.addons : [];
+      const paidAddons = addons.filter((a) => Number(a.priceUsd || 0) > 0);
+      const freeAddons = addons.filter((a) => Number(a.priceUsd || 0) <= 0);
+      const paidAddonsUnitCost = paidAddons.reduce(
+        (sum, a) => sum + Number(a.priceUsd || 0) * Math.max(1, Number(a.quantity || 1)),
+        0
+      );
+      const baseUnitPrice = Math.max(0, Number(item.unitPrice || 0) - paidAddonsUnitCost);
+
+      // 1. Producto base
+      pushProductCommand(
+        item.name,
+        item.quantity,
+        baseUnitPrice,
+        item.taxRate,
+        item.discountPercent
+      );
+
+      // 2. Comentario adicional del ítem y adicionales sin costo (@ en TFHKA)
+      if (item.comment && item.comment.trim()) {
+        commands.push(`@${cleanText(item.comment, 40)}`);
+      }
+      for (const freeAddon of freeAddons) {
+        const addonQty = Math.max(1, Number(freeAddon.quantity || 1));
+        const label = `+ ${addonQty > 1 ? `${addonQty}x ` : ''}${freeAddon.name}`;
+        commands.push(`@${cleanText(label, 40)}`);
+      }
+
+      // 3. Adicionales con valor se envían como productos fiscales separados
+      for (const paidAddon of paidAddons) {
+        const addonQty = Math.max(
+          0.001,
+          Number(item.quantity || 1) * Math.max(1, Number(paidAddon.quantity || 1))
+        );
+        pushProductCommand(
+          `+ ${paidAddon.name}`,
+          addonQty,
+          Number(paidAddon.priceUsd || 0),
+          item.taxRate,
+          item.discountPercent
+        );
+      }
+    }
+
+    // Incluir tarifa de delivery en factura fiscal si corresponde
+    if (
+      invoice.fulfillmentType === 'DELIVERY' &&
+      invoice.deliveryFeeMode === 'INCLUDED_IN_INVOICE' &&
+      Number(invoice.deliveryFeeUsd || 0) > 0
+    ) {
+      pushProductCommand('Servicio de Delivery', 1, Number(invoice.deliveryFeeUsd || 0), 0, 0);
+    }
+
+    // Subtotal (3) y Pago Total Directo Efectivo (101) para cerrar documento fiscal
+    commands.push('3');
+    commands.push('101');
+
+    const frames = commands.map((cmd) => {
+      const cmdBuf = Buffer.from(cmd, 'ascii');
+      const body = Buffer.concat([cmdBuf, Buffer.from([0x03])]); // CMD + ETX
+      let lrc = 0;
+      for (const b of body) {
+        lrc ^= b;
+      }
+      return Buffer.concat([Buffer.from([0x02]), body, Buffer.from([lrc])]);
+    });
+
+    return { commands, frames };
+  }
+
+  /**
+   * Construye tramas TFHKA para Documento No Fiscal (comandos 800 líneas intermedias, 810 cierre y corte)
+   */
+  private static buildTfhkaNonFiscalFrames(lines: string[]): { commands: string[]; frames: Buffer[] } {
+    const cleanText = (s: string, maxLen: number) =>
+      (s || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\x20-\x7E]/g, ' ')
+        .trimEnd()
+        .slice(0, maxLen);
+
+    const safeLines = lines.length > 0 ? lines : ['DOCUMENTO NO FISCAL'];
+    const commands = safeLines.map((line, idx) => {
+      const prefix = idx === safeLines.length - 1 ? '810' : '800';
+      return `${prefix}${cleanText(line, 40)}`;
+    });
+
+    const frames = commands.map((cmd) => {
+      const cmdBuf = Buffer.from(cmd, 'ascii');
+      const body = Buffer.concat([cmdBuf, Buffer.from([0x03])]);
+      let lrc = 0;
+      for (const b of body) {
+        lrc ^= b;
+      }
+      return Buffer.concat([Buffer.from([0x02]), body, Buffer.from([lrc])]);
+    });
+
+    return { commands, frames };
+  }
+
+  /**
+   * Genera las líneas del Documento No Fiscal separado para Delivery o Pickup
+   */
+  private static buildFulfillmentNonFiscalLines(invoice: {
+    invoiceNumber: string;
+    customerRif?: string;
+    customerName?: string;
+    exchangeRate?: number;
+    fulfillmentType?: 'IN_STORE' | 'PICKUP' | 'DELIVERY';
+    deliveryAddress?: string | null;
+    deliveryPhone?: string | null;
+    deliveryDriverName?: string | null;
+    deliveryNotes?: string | null;
+    deliveryFeeMode?: 'NONE' | 'INCLUDED_IN_INVOICE' | 'PAY_ON_DELIVERY';
+    deliveryFeeUsd?: number;
+  }): string[] {
+    const isDelivery = invoice.fulfillmentType === 'DELIVERY';
+    const docTitle = isDelivery ? 'COMPROBANTE DE DELIVERY' : 'COMPROBANTE DE PICKUP';
+    const wrapField = (label: string, value: string): string[] => {
+      const full = `${label}: ${value}`.trim();
+      const out: string[] = [];
+      for (let i = 0; i < full.length; i += 40) {
+        out.push(full.slice(i, i + 40));
+      }
+      return out;
+    };
+
+    const rate = Number(invoice.exchangeRate || 1);
+    const feeUsd = Number(invoice.deliveryFeeUsd || 0);
+    const feeVes = Math.round(feeUsd * rate * 100) / 100;
+
+    const lines: string[] = [
+      '========================================',
+      '          DOCUMENTO NO FISCAL           ',
+      `        ${docTitle.padEnd(24, ' ')}`,
+      '========================================',
+      `Factura Ref: ${invoice.invoiceNumber}`,
+      ...wrapField('Cliente', invoice.customerName || 'CONSUMIDOR FINAL'),
+      `RIF/CI: ${invoice.customerRif || 'V-00000000'}`,
+    ];
+
+    if (invoice.deliveryPhone) {
+      lines.push(`Telefono: ${invoice.deliveryPhone}`);
+    }
+
+    if (isDelivery) {
+      if (invoice.deliveryAddress) {
+        lines.push(...wrapField('Direccion', invoice.deliveryAddress));
+      }
+      if (invoice.deliveryDriverName) {
+        lines.push(...wrapField('Repartidor', invoice.deliveryDriverName));
+      }
+      if (invoice.deliveryFeeMode === 'INCLUDED_IN_INVOICE' && feeUsd > 0) {
+        lines.push(`Delivery: Incluido ($${feeUsd.toFixed(2)})`);
+      } else if (invoice.deliveryFeeMode === 'PAY_ON_DELIVERY' && feeUsd > 0) {
+        lines.push(`COBRAR AL ENTREGAR: $${feeUsd.toFixed(2)}`);
+        lines.push(`Equivalente: Bs. ${feeVes.toFixed(2)}`);
+      } else {
+        lines.push('Delivery: Sin costo adicional');
+      }
+    } else {
+      lines.push('Modalidad: Retiro en Tienda (Pickup)');
+    }
+
+    if (invoice.deliveryNotes) {
+      lines.push(...wrapField('Notas', invoice.deliveryNotes));
+    }
+
+    lines.push(`Fecha: ${new Date().toLocaleString('es-VE')}`);
+    lines.push('========================================');
+    return lines;
+  }
+
+  /**
+   * Envía un comando TFHKA directo (ej. I0X, I0Z, U0Z) y opcionalmente lee la respuesta de la memoria fiscal
+   */
+  private static async sendRawFiscalCommand(
+    config: {
+      connection: string;
+      port?: string | null;
+      baudRate?: number;
+      bridgeUrl?: string | null;
+    },
+    command: string,
+    readResponse = false
+  ): Promise<{ ok: boolean; rawResponse?: string; message: string }> {
+    const cmdBuf = Buffer.from(command, 'ascii');
+    const body = Buffer.concat([cmdBuf, Buffer.from([0x03])]);
+    let lrc = 0;
+    for (const b of body) lrc ^= b;
+    const frame = Buffer.concat([Buffer.from([0x02]), body, Buffer.from([lrc])]);
+
+    const port = (config.port || '').trim();
+    const bridgeUrl = (config.bridgeUrl || '').trim();
+
+    if (bridgeUrl) {
+      const cleanUrl = bridgeUrl.replace(/\/+$/, '');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      try {
+        const res = await fetch(`${cleanUrl}/fiscal-command`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            port,
+            baudRate: config.baudRate || 9600,
+            command,
+            rawBase64: frame.toString('base64'),
+            readResponse,
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const json = await res.json().catch(() => ({}));
+        return {
+          ok: true,
+          rawResponse: json?.rawResponse || json?.data || '',
+          message: `Comando ${command} enviado al puente fiscal.`,
+        };
+      } catch (err: any) {
+        clearTimeout(timer);
+        return { ok: false, message: `Error puente fiscal (${command}): ${err?.message || 'Error'}` };
+      }
+    }
+
+    if (config.connection === 'TCP_IP' && port) {
+      const [host, rawPort] = port.split(':');
+      const tcpPort = Number(rawPort || 9100);
+      return await new Promise((resolve) => {
+        const chunks: Buffer[] = [];
+        const socket = net.createConnection({ host, port: tcpPort, timeout: 4000 });
+        socket.on('connect', () => {
+          socket.write(frame, () => {
+            if (!readResponse) {
+              socket.end();
+              resolve({ ok: true, message: `Comando ${command} enviado a ${host}:${tcpPort}.` });
+            } else {
+              setTimeout(() => {
+                socket.end();
+                resolve({
+                  ok: true,
+                  rawResponse: Buffer.concat(chunks).toString('ascii'),
+                  message: `Comando ${command} ejecutado en ${host}:${tcpPort}.`,
+                });
+              }, 800);
+            }
+          });
+        });
+        socket.on('data', (chunk) => chunks.push(chunk));
+        socket.on('timeout', () => {
+          socket.destroy();
+          resolve({ ok: false, message: `Timeout TCP en ${host}:${tcpPort}` });
+        });
+        socket.on('error', (err) => {
+          socket.destroy();
+          resolve({ ok: false, message: `Error TCP en ${host}:${tcpPort}: ${err.message}` });
+        });
+      });
+    }
+
+    if ((config.connection === 'SERIAL_COM' || config.connection === 'USB_VIRTUAL_COM') && port) {
+      const execFileAsync = promisify(execFile);
+      const baud = Number(config.baudRate || 9600);
+      const b64 = frame.toString('base64');
+      if (process.platform === 'win32') {
+        const safePort = port.replace(/[^a-zA-Z0-9_.-]/g, '');
+        const psScript = `
+          $sp = New-Object System.IO.Ports.SerialPort '${safePort}', ${baud}, 'None', 8, 'One';
+          $sp.WriteTimeout = 4000;
+          $sp.ReadTimeout = 1500;
+          $sp.Open();
+          try {
+            $bytes = [Convert]::FromBase64String('${b64}');
+            $sp.Write($bytes, 0, $bytes.Length);
+            ${readResponse ? "Start-Sleep -Milliseconds 600; try { Write-Output $sp.ReadExisting() } catch {}" : ""}
+          } finally {
+            $sp.Close();
+          }
+        `;
+        try {
+          const { stdout } = await execFileAsync('powershell', ['-NoProfile', '-Command', psScript], { timeout: 8000 });
+          return {
+            ok: true,
+            rawResponse: stdout?.trim() || '',
+            message: `Comando ${command} enviado a ${safePort}.`,
+          };
+        } catch (err: any) {
+          return { ok: false, message: `Error COM (${safePort}): ${err?.message || 'Error'}` };
+        }
+      }
+    }
+
+    if (config.connection === 'WINDOWS_SPOOLER' && port) {
+      const execFileAsync = promisify(execFile);
+      const safeName = port.replace(/'/g, "''");
+      const b64Text = Buffer.from(command + '\r\n', 'utf8').toString('base64');
+      try {
+        await execFileAsync(
+          'powershell',
+          [
+            '-NoProfile',
+            '-Command',
+            `$txt = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64Text}')); $txt | Out-Printer -Name '${safeName}';`,
+          ],
+          { timeout: 6000 }
+        );
+        return { ok: true, message: `Comando ${command} enviado a cola Windows (${port}).` };
+      } catch (err: any) {
+        return { ok: false, message: `Error Spooler (${port}): ${err?.message || 'Error'}` };
+      }
+    }
+
+    return { ok: false, message: 'No hay puerto o puente fiscal configurado en la caja.' };
+  }
+
+  /**
+   * Envía tramas TFHKA ya construidas al puente fiscal, TCP/IP, COM o cola Windows
+   */
+  private static async dispatchFiscalFrames(
+    config: {
+      brand?: string;
+      connection: string;
+      port?: string | null;
+      baudRate?: number;
+      bridgeUrl?: string | null;
+    },
+    commands: string[],
+    frames: Buffer[],
+    extraPayload?: Record<string, any>
+  ): Promise<string> {
+    const port = (config.port || '').trim();
+    const bridgeUrl = (config.bridgeUrl || '').trim();
+    const rawBuffer = Buffer.concat(frames);
+
+    if (bridgeUrl) {
+      const cleanUrl = bridgeUrl.replace(/\/+$/, '');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch(`${cleanUrl}/print-invoice`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            brand: config.brand || 'BIXOLON_HKA',
+            port,
+            baudRate: config.baudRate || 9600,
+            commands,
+            rawBase64: rawBuffer.toString('base64'),
+            ...(extraPayload || {}),
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          throw new Error(`El puente fiscal respondió HTTP ${res.status}: ${text || 'Error'}`);
+        }
+        return `puente fiscal (${cleanUrl})`;
+      } catch (err: any) {
+        clearTimeout(timer);
+        throw new Error(`No se pudo enviar al puente fiscal (${cleanUrl}): ${err?.message || 'Error'}`);
+      }
+    }
+
+    if (config.connection === 'TCP_IP') {
+      if (!port) throw new Error('No hay dirección IP:Puerto configurada para la impresora fiscal.');
+      const [host, rawPort] = port.split(':');
+      const tcpPort = Number(rawPort || 9100);
+      await new Promise<void>((resolve, reject) => {
+        const socket = net.createConnection({ host, port: tcpPort, timeout: 5000 });
+        socket.on('connect', () => {
+          socket.write(rawBuffer, (err) => {
+            socket.end();
+            if (err) reject(err);
+            else resolve();
+          });
+        });
+        socket.on('timeout', () => {
+          socket.destroy();
+          reject(new Error(`Tiempo agotado al enviar a ${host}:${tcpPort}`));
+        });
+        socket.on('error', (err) => {
+          socket.destroy();
+          reject(err);
+        });
+      });
+      return `TCP/IP (${host}:${tcpPort})`;
+    }
+
+    if (config.connection === 'SERIAL_COM' || config.connection === 'USB_VIRTUAL_COM') {
+      if (!port) throw new Error('No hay puerto COM configurado para la impresora fiscal.');
+      const execFileAsync = promisify(execFile);
+      const baud = Number(config.baudRate || 9600);
+      const b64 = rawBuffer.toString('base64');
+
+      if (process.platform === 'win32') {
+        const safePort = port.replace(/[^a-zA-Z0-9_.-]/g, '');
+        const psScript = `
+          $sp = New-Object System.IO.Ports.SerialPort '${safePort}', ${baud}, 'None', 8, 'One';
+          $sp.WriteTimeout = 10000;
+          $sp.Open();
+          try {
+            $bytes = [Convert]::FromBase64String('${b64}');
+            $sp.Write($bytes, 0, $bytes.Length);
+          } finally {
+            $sp.Close();
+          }
+        `;
+        try {
+          await execFileAsync('powershell', ['-NoProfile', '-Command', psScript], { timeout: 15000 });
+        } catch (psErr: any) {
+          throw new Error(this.formatFiscalTransportError(psErr, safePort, null, baud));
+        }
+        return `${safePort} (${baud} bps)`;
+      } else {
+        fs.writeFileSync(port, rawBuffer);
+        return port;
+      }
+    }
+
+    if (config.connection === 'WINDOWS_SPOOLER') {
+      if (!port) throw new Error('No hay nombre de impresora Windows configurado.');
+      const execFileAsync = promisify(execFile);
+      const safeName = port.replace(/'/g, "''");
+      const textPayload = commands.join('\r\n');
+      const b64Text = Buffer.from(textPayload, 'utf8').toString('base64');
+      const psScript = `
+        $txt = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64Text}'));
+        $txt | Out-Printer -Name '${safeName}';
+      `;
+      await execFileAsync('powershell', ['-NoProfile', '-Command', psScript], { timeout: 8000 });
+      return `cola de Windows (${port})`;
+    }
+
+    throw new Error('Modo de conexión fiscal no soportado desde el servidor.');
+  }
+
+  private static formatFiscalTransportError(
+    err: any,
+    port?: string | null,
+    bridgeUrl?: string | null,
+    baudRate?: number
+  ): string {
+    const rawErr = String(err?.stderr || err?.message || 'Error de impresión');
+    if (/UnauthorizedAccessException|denegado el acceso al puerto|Access to the port/i.test(rawErr)) {
+      return `Puerto ${port || 'COM'} ocupado por otra aplicación o sin permisos de acceso.`;
+    }
+    if (/super.*tiempo de espera|timed out|TimeoutException/i.test(rawErr)) {
+      return `Tiempo de espera agotado al escribir en ${port || bridgeUrl || 'la impresora'}${baudRate ? ` (${baudRate} bps)` : ''}. Verifique que la impresora fiscal esté lista, con papel y sin atascos.`;
+    }
+    if (/ECONNREFUSED|ETIMEDOUT|Tiempo agotado/i.test(rawErr)) {
+      return `Sin comunicación con la impresora fiscal en ${port || bridgeUrl || 'red'}.`;
+    }
+    if (/does not exist|no se encontr|ENOENT/i.test(rawErr)) {
+      return `Puerto ${port || ''} no encontrado o impresora desconectada del equipo.`;
+    }
+    // Evitar exponer el comando PowerShell/Base64 completo al usuario
+    if (/FromBase64String|powershell/i.test(rawErr)) {
+      return `Error de comunicación con el puerto ${port || 'COM'}${baudRate ? ` (${baudRate} bps)` : ''}.`;
+    }
+    return rawErr;
+  }
+
+  /**
+   * Envía una factura POS directamente a la impresora fiscal o emulador fiscal conectado
+   */
+  static async printToFiscalPrinter(
+    _companyId: string,
+    input: {
+      invoiceId?: string | null;
+      brand?: string;
+      connection: string;
+      port?: string | null;
+      baudRate?: number;
+      bridgeUrl?: string | null;
+      invoice: {
+        invoiceId?: string | null;
+        invoiceNumber: string;
+        customerRif?: string;
+        customerName?: string;
+        customerAddress?: string;
+        exchangeRate?: number;
+        items: Array<{
+          name: string;
+          quantity: number;
+          unitPrice: number;
+          taxRate: number;
+          discountPercent?: number;
+          addons?: Array<{
+            addonId?: string;
+            name: string;
+            priceUsd?: number;
+            quantity?: number;
+          }>;
+          comment?: string | null;
+        }>;
+        igtfAmount?: number;
+        totalVES: number;
+        fulfillmentType?: 'IN_STORE' | 'PICKUP' | 'DELIVERY';
+        deliveryAddress?: string | null;
+        deliveryPhone?: string | null;
+        deliveryDriverName?: string | null;
+        deliveryNotes?: string | null;
+        deliveryFeeMode?: 'NONE' | 'INCLUDED_IN_INVOICE' | 'PAY_ON_DELIVERY';
+        deliveryFeeUsd?: number;
+      };
+    }
+  ): Promise<{
+    printed: boolean;
+    nonFiscalPrinted: boolean;
+    nonFiscalDocumentType: 'DELIVERY' | 'PICKUP' | null;
+    nonFiscalError: string | null;
+    documentsPrinted: string[];
+    message: string;
+    commandsSent: number;
+  }> {
+    await this.ensureFiscalInvoiceColumns();
+    const invoiceId = input.invoiceId || input.invoice?.invoiceId || null;
+    const markPrinted = async () => {
+      if (!invoiceId) return;
+      await query(
+        `UPDATE sales_invoices
+         SET fiscal_printed = 1,
+             fiscal_printed_at = NOW(),
+             fiscal_print_attempts = COALESCE(fiscal_print_attempts, 0) + 1,
+             fiscal_print_error = NULL
+         WHERE id = ?`,
+        [invoiceId]
+      ).catch(() => {});
+    };
+    const markFailed = async (errMsg: string) => {
+      if (!invoiceId) return;
+      await query(
+        `UPDATE sales_invoices
+         SET fiscal_print_attempts = COALESCE(fiscal_print_attempts, 0) + 1,
+             fiscal_print_error = ?
+         WHERE id = ?`,
+        [String(errMsg || 'Error de impresión').slice(0, 250), invoiceId]
+      ).catch(() => {});
+    };
+
+    const port = (input.port || '').trim();
+    const bridgeUrl = (input.bridgeUrl || '').trim();
+    const { commands, frames } = this.buildTfhkaFrames(input.invoice);
+
+    try {
+      const targetDesc = await this.dispatchFiscalFrames(
+        {
+          brand: input.brand,
+          connection: input.connection,
+          port,
+          baudRate: input.baudRate,
+          bridgeUrl,
+        },
+        commands,
+        frames,
+        {
+          documentType: 'FISCAL_INVOICE',
+          invoice: input.invoice,
+        }
+      );
+      await markPrinted();
+
+      const documentsPrinted = [`Factura Fiscal (${input.invoice.invoiceNumber})`];
+      let nonFiscalPrinted = false;
+      const fulfillmentType = input.invoice.fulfillmentType || 'IN_STORE';
+      const nonFiscalDocumentType: 'DELIVERY' | 'PICKUP' | null =
+        fulfillmentType === 'DELIVERY' || fulfillmentType === 'PICKUP'
+          ? fulfillmentType
+          : null;
+      let totalCommandsSent = commands.length;
+      let nonFiscalError: string | null = null;
+
+      if (nonFiscalDocumentType) {
+        const nonFiscalLines = this.buildFulfillmentNonFiscalLines(input.invoice);
+        const nonFiscal = this.buildTfhkaNonFiscalFrames(nonFiscalLines);
+        const nonFiscalLabel =
+          nonFiscalDocumentType === 'DELIVERY'
+            ? 'Documento No Fiscal (Comprobante de Delivery)'
+            : 'Documento No Fiscal (Comprobante de Pickup)';
+        try {
+          // Pausa prudencial para permitir que la impresora cierre y corte la factura fiscal antes del documento no fiscal
+          await new Promise((r) => setTimeout(r, 1200));
+          await this.dispatchFiscalFrames(
+            {
+              brand: input.brand,
+              connection: input.connection,
+              port,
+              baudRate: input.baudRate,
+              bridgeUrl,
+            },
+            nonFiscal.commands,
+            nonFiscal.frames,
+            {
+              documentType: `NON_FISCAL_${nonFiscalDocumentType}`,
+              invoiceNumber: input.invoice.invoiceNumber,
+            }
+          );
+          nonFiscalPrinted = true;
+          totalCommandsSent += nonFiscal.commands.length;
+          documentsPrinted.push(nonFiscalLabel);
+        } catch (nfErr: any) {
+          nonFiscalError = `No se pudo imprimir ${nonFiscalLabel}: ${this.formatFiscalTransportError(nfErr, port, bridgeUrl, input.baudRate)}`;
+        }
+      }
+
+      return {
+        printed: true,
+        nonFiscalPrinted,
+        nonFiscalDocumentType,
+        nonFiscalError,
+        documentsPrinted,
+        message: `Impreso en ${targetDesc}: ${documentsPrinted.join(' + ')}.`,
+        commandsSent: totalCommandsSent,
+      };
+    } catch (err: any) {
+      let reason = this.formatFiscalTransportError(err, port, bridgeUrl, input.baudRate);
+
+      // Intentar consultar estado de la impresora fiscal (S1) para diagnosticar motivo exacto
+      if (
+        (port || bridgeUrl) &&
+        !/ocupado|UnauthorizedAccessException|no encontrado/i.test(reason)
+      ) {
+        try {
+          const statusRes = await this.sendRawFiscalCommand(
+            {
+              connection: input.connection,
+              port,
+              baudRate: input.baudRate,
+              bridgeUrl,
+            },
+            'S1',
+            true
+          );
+          if (statusRes.ok && statusRes.rawResponse) {
+            const cleanStatus = statusRes.rawResponse.replace(/[\x02\x03\x06]/g, '').trim();
+            if (statusRes.rawResponse.includes('\x15') || /NAK/i.test(cleanStatus)) {
+              reason = `Impresora fiscal rechazó la trama (NAK) — Verifique papel, tapa abierta o estado fiscal`;
+            } else if (cleanStatus) {
+              reason = `${reason} | Status Fiscal (S1): ${cleanStatus.slice(0, 90)}`;
+            }
+          }
+        } catch {
+          // Mantener motivo diagnosticado
+        }
+      }
+
+      await markFailed(reason);
+      throw new Error(reason);
+    }
+  }
+
+  /**
+   * Consulta el estado en vivo de la impresora fiscal configurada en la caja (comando S1 + conectividad)
+   */
+  static async getFiscalPrinterStatus(
+    companyId: string,
+    input: {
+      cashRegisterId?: string | null;
+      brand?: string | null;
+      connection?: string | null;
+      port?: string | null;
+      baudRate?: number | null;
+      bridgeUrl?: string | null;
+    }
+  ): Promise<{
+    online: boolean;
+    statusLabel: string;
+    message: string;
+    brand: string;
+    connection: string;
+    port: string | null;
+    baudRate: number;
+    serial: string | null;
+    rawStatus: string | null;
+    checkedAt: string;
+  }> {
+    await this.ensureCashRegisterColumns();
+
+    let brand = input.brand || 'BIXOLON_HKA';
+    let connection = input.connection || 'SERIAL_COM';
+    let port = input.port || null;
+    let baudRate = Number(input.baudRate || 9600);
+    let bridgeUrl = input.bridgeUrl || null;
+    let serial: string | null = null;
+
+    if (input.cashRegisterId) {
+      const rows = await query<any>(
+        `SELECT cr.fiscal_printer_serial, cr.fiscal_printer_brand, cr.fiscal_printer_connection,
+                cr.fiscal_printer_port, cr.fiscal_printer_baud_rate, cr.fiscal_printer_bridge_url,
+                cr.invoice_mode
+         FROM cash_registers cr
+         INNER JOIN branches b ON cr.branch_id = b.id
+         WHERE cr.id = ? AND b.company_id = ?
+         LIMIT 1`,
+        [input.cashRegisterId, companyId]
+      );
+      if (rows.length > 0) {
+        const r = rows[0];
+        if (r.invoice_mode !== 'fiscal_printer' && !r.fiscal_printer_serial) {
+          throw new Error('La caja seleccionada no está configurada para operar con impresora fiscal.');
+        }
+        brand = r.fiscal_printer_brand || brand;
+        connection = r.fiscal_printer_connection || connection;
+        port = r.fiscal_printer_port || port;
+        baudRate = Number(r.fiscal_printer_baud_rate || baudRate);
+        bridgeUrl = r.fiscal_printer_bridge_url || bridgeUrl;
+        serial = r.fiscal_printer_serial || null;
+      }
+    }
+
+    if (!port && !bridgeUrl && connection !== 'WEB_SERIAL') {
+      return {
+        online: false,
+        statusLabel: 'SIN PUERTO CONFIGURADO',
+        message: 'La caja es fiscal pero aún no tiene puerto COM, IP o puente fiscal configurado.',
+        brand,
+        connection,
+        port,
+        baudRate,
+        serial,
+        rawStatus: null,
+        checkedAt: new Date().toISOString(),
+      };
+    }
+
+    if (connection === 'WEB_SERIAL' && !bridgeUrl) {
+      return {
+        online: true,
+        statusLabel: 'WEB SERIAL (NAVEGADOR)',
+        message: 'La impresora se conecta directamente desde Chrome/Edge mediante Web Serial API.',
+        brand,
+        connection,
+        port,
+        baudRate,
+        serial,
+        rawStatus: null,
+        checkedAt: new Date().toISOString(),
+      };
+    }
+
+    // 1. Consultar comando de estado fiscal S1
+    const s1Res = await this.sendRawFiscalCommand(
+      { connection, port, baudRate, bridgeUrl },
+      'S1',
+      true
+    );
+
+    if (s1Res.ok) {
+      const cleanRaw = (s1Res.rawResponse || '').replace(/[\x02\x03\x06]/g, '').trim();
+      const hasNak = (s1Res.rawResponse || '').includes('\x15') || /\bNAK\b/i.test(cleanRaw);
+      if (hasNak) {
+        return {
+          online: false,
+          statusLabel: 'ALERTA / RECHAZO (NAK)',
+          message: 'La impresora respondió NAK al consultar estado (S1). Verifique papel, tapa o memoria fiscal.',
+          brand,
+          connection,
+          port,
+          baudRate,
+          serial,
+          rawStatus: cleanRaw || 'NAK',
+          checkedAt: new Date().toISOString(),
+        };
+      }
+      return {
+        online: true,
+        statusLabel: 'CONECTADA / LISTA',
+        message: cleanRaw
+          ? `Impresora fiscal en línea en ${port || bridgeUrl}. Respuesta S1 recibida.`
+          : `Puerto ${port || bridgeUrl} accesible y comando de estado (S1) enviado correctamente.`,
+        brand,
+        connection,
+        port,
+        baudRate,
+        serial,
+        rawStatus: cleanRaw || null,
+        checkedAt: new Date().toISOString(),
+      };
+    }
+
+    // 2. Diagnóstico legible si S1 falló
+    let friendlyMsg = s1Res.message;
+    if (/ocupado|UnauthorizedAccessException|denegado/i.test(friendlyMsg)) {
+      friendlyMsg = `Puerto ${port} ocupado por otra aplicación (cierre el programa que bloquea el puerto o use un par virtual COM↔COM).`;
+    } else if (/Timeout|ECONNREFUSED/i.test(friendlyMsg)) {
+      friendlyMsg = `No hay respuesta de la impresora fiscal en ${port || bridgeUrl}.`;
+    }
+
+    return {
+      online: false,
+      statusLabel: 'SIN COMUNICACIÓN',
+      message: friendlyMsg,
+      brand,
+      connection,
+      port,
+      baudRate,
+      serial,
+      rawStatus: s1Res.rawResponse || null,
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Lista las facturas POS con su estado de impresión fiscal (Impresa / No Impresa / Anulada)
+   */
+  static async getPosInvoices(
+    companyId: string,
+    filters: {
+      branchId?: string;
+      shiftId?: string;
+      fiscalPrinted?: string;
+      status?: string;
+      search?: string;
+      limit?: number;
+    }
+  ) {
+    await this.ensureFiscalInvoiceColumns();
+    await this.ensureCashRegisterColumns();
+
+    let where = 'WHERE b.company_id = ?';
+    const params: any[] = [companyId];
+
+    if (filters.branchId) {
+      where += ' AND si.branch_id = ?';
+      params.push(filters.branchId);
+    }
+    if (filters.shiftId) {
+      where += ' AND si.shift_id = ?';
+      params.push(filters.shiftId);
+    }
+    if (filters.fiscalPrinted === '1' || filters.fiscalPrinted === 'true') {
+      where += ' AND COALESCE(si.fiscal_printed, 0) = 1';
+    } else if (filters.fiscalPrinted === '0' || filters.fiscalPrinted === 'false') {
+      where += ' AND COALESCE(si.fiscal_printed, 0) = 0';
+    }
+    if (filters.status) {
+      where += ' AND si.status = ?';
+      params.push(filters.status);
+    }
+    if (filters.search?.trim()) {
+      const like = `%${filters.search.trim()}%`;
+      where += ' AND (si.invoice_number LIKE ? OR c.name LIKE ? OR c.doc_number LIKE ?)';
+      params.push(like, like, like);
+    }
+
+    const limit = Math.min(200, Math.max(1, Number(filters.limit) || 50));
+    const rows = await query<any>(
+      `SELECT si.id, si.invoice_number, si.control_number, si.invoice_mode, si.status,
+              si.currency, si.exchange_rate, si.total_amount, si.igtf_amount, si.created_at,
+              COALESCE(si.fiscal_printed, 0) as fiscal_printed,
+              si.fiscal_printed_at,
+              COALESCE(si.fiscal_print_attempts, 0) as fiscal_print_attempts,
+              si.fiscal_print_error,
+              c.name as customer_name, c.doc_type as customer_doc_type, c.doc_number as customer_doc_number,
+              u.full_name as cashier_name,
+              cr.code as cash_register_code, cr.name as cash_register_name,
+              cr.fiscal_printer_brand, cr.fiscal_printer_connection, cr.fiscal_printer_port,
+              cr.fiscal_printer_baud_rate, cr.fiscal_printer_bridge_url
+       FROM sales_invoices si
+       INNER JOIN branches b ON si.branch_id = b.id
+       LEFT JOIN customers c ON si.customer_id = c.id
+       LEFT JOIN users u ON si.user_id = u.id
+       LEFT JOIN cash_shifts cs ON si.shift_id = cs.id
+       LEFT JOIN cash_registers cr ON cs.cash_register_id = cr.id
+       ${where}
+       ORDER BY si.created_at DESC
+       LIMIT ?`,
+      [...params, limit]
+    );
+
+    return rows.map((r) => ({
+      id: r.id,
+      invoiceNumber: r.invoice_number,
+      controlNumber: r.control_number,
+      invoiceMode: r.invoice_mode,
+      status: r.status,
+      currency: r.currency,
+      exchangeRate: Number(r.exchange_rate || 1),
+      totalAmount: Number(r.total_amount || 0),
+      igtfAmount: Number(r.igtf_amount || 0),
+      fiscalPrinted: Boolean(r.fiscal_printed),
+      fiscalPrintedAt: r.fiscal_printed_at ? new Date(r.fiscal_printed_at).toISOString() : null,
+      fiscalPrintAttempts: Number(r.fiscal_print_attempts || 0),
+      fiscalPrintError: r.fiscal_print_error || null,
+      customerName: r.customer_name || 'CONSUMIDOR FINAL',
+      customerDoc: r.customer_doc_number
+        ? `${r.customer_doc_type || 'V'}-${r.customer_doc_number}`
+        : 'V-00000000',
+      cashierName: r.cashier_name || 'Cajero',
+      cashRegisterCode: r.cash_register_code || null,
+      cashRegisterName: r.cash_register_name || null,
+      fiscalPrinterBrand: r.fiscal_printer_brand || 'BIXOLON_HKA',
+      fiscalPrinterConnection: r.fiscal_printer_connection || 'SERIAL_COM',
+      fiscalPrinterPort: r.fiscal_printer_port || null,
+      fiscalPrinterBaudRate: Number(r.fiscal_printer_baud_rate || 9600),
+      fiscalPrinterBridgeUrl: r.fiscal_printer_bridge_url || null,
+      createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+    }));
+  }
+
+  /**
+   * Reimprime una factura fiscal que no haya sido impresa aún
+   */
+  static async reprintFiscalInvoice(companyId: string, invoiceId: string) {
+    await this.ensureFiscalInvoiceColumns();
+    await this.ensureCashRegisterColumns();
+
+    const rows = await query<any>(
+      `SELECT si.*, c.name as customer_name, c.doc_type, c.doc_number, c.address as customer_address,
+              cr.fiscal_printer_brand, cr.fiscal_printer_connection, cr.fiscal_printer_port,
+              cr.fiscal_printer_baud_rate, cr.fiscal_printer_bridge_url
+       FROM sales_invoices si
+       INNER JOIN branches b ON si.branch_id = b.id
+       LEFT JOIN customers c ON si.customer_id = c.id
+       LEFT JOIN cash_shifts cs ON si.shift_id = cs.id
+       LEFT JOIN cash_registers cr ON cs.cash_register_id = cr.id
+       WHERE si.id = ? AND b.company_id = ?
+       LIMIT 1`,
+      [invoiceId, companyId]
+    );
+
+    if (rows.length === 0) {
+      throw new Error('Factura no encontrada');
+    }
+
+    const inv = rows[0];
+    if (inv.status === 'ANNULLED') {
+      throw new Error('No se puede reimprimir una factura anulada');
+    }
+    if (Number(inv.fiscal_printed || 0) === 1) {
+      throw new Error('Esta factura ya fue impresa fiscalmente (para copias adicionales utilice reimpresión no fiscal).');
+    }
+
+    const items = await query<any>(
+      `SELECT COALESCE(p.name, 'Producto') AS product_name,
+              sii.quantity, sii.unit_price, sii.tax_rate, sii.discount_percent, sii.addons_json
+       FROM sales_invoice_items sii
+       LEFT JOIN products p ON sii.product_id = p.id
+       WHERE sii.invoice_id = ?`,
+      [invoiceId]
+    );
+
+    const rate = Number(inv.exchange_rate || 1);
+    const totalVES =
+      inv.currency === 'VES'
+        ? Number(inv.total_amount || 0)
+        : Math.round(Number(inv.total_amount || 0) * rate * 100) / 100;
+
+    return await this.printToFiscalPrinter(companyId, {
+      invoiceId,
+      brand: inv.fiscal_printer_brand || 'BIXOLON_HKA',
+      connection: inv.fiscal_printer_connection || 'SERIAL_COM',
+      port: inv.fiscal_printer_port || null,
+      baudRate: Number(inv.fiscal_printer_baud_rate || 9600),
+      bridgeUrl: inv.fiscal_printer_bridge_url || null,
+      invoice: {
+        invoiceId,
+        invoiceNumber: inv.invoice_number,
+        customerRif: inv.doc_number ? `${inv.doc_type || 'V'}-${inv.doc_number}` : 'V-00000000',
+        customerName: inv.customer_name || 'CONSUMIDOR FINAL',
+        customerAddress: inv.customer_address || 'Venezuela',
+        exchangeRate: rate,
+        items: items.map((it) => {
+          let parsedAddons: any[] = [];
+          if (Array.isArray(it.addons_json)) {
+            parsedAddons = it.addons_json;
+          } else if (typeof it.addons_json === 'string' && it.addons_json.trim()) {
+            try {
+              const parsed = JSON.parse(it.addons_json);
+              if (Array.isArray(parsed)) parsedAddons = parsed;
+            } catch {
+              parsedAddons = [];
+            }
+          }
+          return {
+            name: it.product_name || 'Producto',
+            quantity: Number(it.quantity || 1),
+            unitPrice: Number(it.unit_price || 0),
+            taxRate: Number(it.tax_rate || 0),
+            discountPercent: Number(it.discount_percent || 0),
+            addons: parsedAddons,
+          };
+        }),
+        igtfAmount: Number(inv.igtf_amount || 0),
+        totalVES,
+        fulfillmentType: (inv.fulfillment_type as 'IN_STORE' | 'PICKUP' | 'DELIVERY') || 'IN_STORE',
+        deliveryAddress: inv.delivery_address || null,
+        deliveryPhone: inv.delivery_phone || null,
+        deliveryDriverName: inv.delivery_driver_name || null,
+        deliveryNotes: inv.delivery_notes || null,
+        deliveryFeeMode: (inv.delivery_fee_mode as 'NONE' | 'INCLUDED_IN_INVOICE' | 'PAY_ON_DELIVERY') || 'NONE',
+        deliveryFeeUsd: Number(inv.delivery_fee_usd || 0),
+      },
+    });
+  }
+
+  /**
+   * Anula una factura fiscal que NO fue impresa, exigiendo autorización de supervisor y revirtiendo stock
+   */
+  static async annulUnprintedFiscalInvoice(
+    companyId: string,
+    currentUserId: string,
+    input: {
+      invoiceId: string;
+      reason: string;
+      usernameOrEmail?: string;
+      password?: string;
+      selfAuthorize?: boolean;
+    }
+  ) {
+    await this.ensureFiscalInvoiceColumns();
+
+    if (!input.reason || !input.reason.trim()) {
+      throw new Error('Debe indicar el motivo de anulación');
+    }
+
+    const authResult = await this.authorizeSupervisor(companyId, currentUserId, {
+      usernameOrEmail: input.usernameOrEmail,
+      password: input.password,
+      reason: input.reason.trim(),
+      selfAuthorize: input.selfAuthorize,
+    });
+
+    return await withTransaction(async (conn) => {
+      const [invRows]: any = await conn.query(
+        `SELECT si.*
+         FROM sales_invoices si
+         INNER JOIN branches b ON si.branch_id = b.id
+         WHERE si.id = ? AND b.company_id = ?
+         FOR UPDATE`,
+        [input.invoiceId, companyId]
+      );
+
+      if (!invRows || invRows.length === 0) {
+        throw new Error('Factura no encontrada');
+      }
+
+      const inv = invRows[0];
+      if (inv.status === 'ANNULLED') {
+        throw new Error('La factura ya se encuentra anulada');
+      }
+      if (Number(inv.fiscal_printed || 0) === 1) {
+        throw new Error('La factura ya fue impresa fiscalmente; debe emitir una Nota de Crédito fiscal.');
+      }
+
+      await conn.query(
+        `UPDATE sales_invoices
+         SET status = 'ANNULLED',
+             fiscal_print_error = ?
+         WHERE id = ?`,
+        [
+          `Anulada sin impresión fiscal por ${authResult.approvedByUserName}: ${input.reason.trim()}`.slice(0, 250),
+          input.invoiceId,
+        ]
+      );
+
+      // Revertir stock de los renglones que controlan inventario
+      const [itemRows]: any = await conn.query(
+        `SELECT sii.product_id, sii.quantity, p.tracks_inventory, p.cost_price
+         FROM sales_invoice_items sii
+         INNER JOIN products p ON sii.product_id = p.id
+         WHERE sii.invoice_id = ?`,
+        [input.invoiceId]
+      );
+
+      if (inv.warehouse_id && Array.isArray(itemRows)) {
+        for (const item of itemRows) {
+          if (!item.tracks_inventory) continue;
+          const qty = Number(item.quantity || 0);
+          if (qty <= 0) continue;
+
+          const [stockRows]: any = await conn.query(
+            `SELECT current_stock FROM product_stocks
+             WHERE product_id = ? AND warehouse_id = ?
+             FOR UPDATE`,
+            [item.product_id, inv.warehouse_id]
+          );
+          const prevStock = Number(stockRows?.[0]?.current_stock || 0);
+          const newStock = prevStock + qty;
+
+          await conn.query(
+            `UPDATE product_stocks
+             SET current_stock = ?
+             WHERE product_id = ? AND warehouse_id = ?`,
+            [newStock, item.product_id, inv.warehouse_id]
+          );
+
+          await conn.query(
+            `INSERT INTO inventory_movements (
+               id, branch_id, warehouse_id, product_id, user_id,
+               movement_type, quantity, unit_cost, total_cost,
+               previous_stock, new_stock, reference_document, reason
+             ) VALUES (?, ?, ?, ?, ?, 'IN', ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              crypto.randomUUID(),
+              inv.branch_id,
+              inv.warehouse_id,
+              item.product_id,
+              authResult.approvedByUserId || currentUserId,
+              qty,
+              Number(item.cost_price || 0),
+              Number(item.cost_price || 0) * qty,
+              prevStock,
+              newStock,
+              inv.invoice_number,
+              `Anulación factura fiscal no impresa (${input.reason.trim()})`,
+            ]
+          );
+        }
+      }
+
+      await conn.query(
+        `UPDATE receivables SET status = 'ANNULLED' WHERE invoice_id = ?`,
+        [input.invoiceId]
+      ).catch(() => {});
+
+      let accountingReversal = { reversedEntryIds: [] as string[], annulledDraftIds: [] as string[] };
+      try {
+        accountingReversal = await AccountingAutoPostingService.reverseEntriesForOrigin(
+          conn,
+          companyId,
+          input.invoiceId,
+          authResult.approvedByUserId || currentUserId,
+          `Anulación factura fiscal no impresa ${inv.invoice_number}: ${input.reason.trim()}`
+        );
+      } catch (accErr: any) {
+        console.warn('[annulUnprintedFiscalInvoice] Error al revertir contabilidad:', accErr?.message);
+      }
+
+      try {
+        const { AuditService } = await import('../audit/audit.service');
+        await AuditService.recordEvent(companyId, {
+          branchId: inv.branch_id,
+          userId: authResult.approvedByUserId || currentUserId,
+          module: 'pos',
+          action: 'annul_unprinted_fiscal_invoice',
+          entity: 'sales_invoices',
+          entityId: input.invoiceId,
+          beforeJson: { status: inv.status, fiscalPrinted: false, invoiceNumber: inv.invoice_number },
+          afterJson: {
+            status: 'ANNULLED',
+            approvedBy: authResult.approvedByUserName,
+            reason: input.reason.trim(),
+          },
+        });
+      } catch {
+        // Ignorar si auditoría no está activa
+      }
+
+      return {
+        success: true,
+        invoiceId: input.invoiceId,
+        invoiceNumber: inv.invoice_number,
+        approvedBy: authResult.approvedByUserName,
+      };
+    });
   }
 
   /**
@@ -449,7 +2078,9 @@ export class POSService {
     await this.ensureCashRegisterColumns();
     const rows = await query<any>(
       `SELECT cs.*, cr.code as cash_register_code, cr.name as cash_register_name,
-              cr.fiscal_printer_serial, cr.invoice_mode,
+              cr.fiscal_printer_serial, cr.fiscal_printer_brand, cr.fiscal_printer_model,
+              cr.fiscal_printer_connection, cr.fiscal_printer_port, cr.fiscal_printer_baud_rate,
+              cr.fiscal_printer_bridge_url, cr.invoice_mode,
               cr.ticket_printer_type, cr.ticket_printer_name, cr.ticket_print_mode,
               cr.default_bank_account_ves_id, cr.default_bank_account_usd_id,
               cr.warehouse_id, w.name as warehouse_name,
@@ -558,6 +2189,12 @@ export class POSService {
       cashRegisterCode: shift.cash_register_code,
       cashRegisterName: shift.cash_register_name,
       fiscalPrinterSerial: shift.fiscal_printer_serial,
+      fiscalPrinterBrand: shift.fiscal_printer_brand || 'BIXOLON_HKA',
+      fiscalPrinterModel: shift.fiscal_printer_model || null,
+      fiscalPrinterConnection: shift.fiscal_printer_connection || 'SERIAL_COM',
+      fiscalPrinterPort: shift.fiscal_printer_port || null,
+      fiscalPrinterBaudRate: Number(shift.fiscal_printer_baud_rate || 9600),
+      fiscalPrinterBridgeUrl: shift.fiscal_printer_bridge_url || null,
       invoiceMode: shift.invoice_mode,
       ticketPrinterType: shift.ticket_printer_type || 'thermal_80mm',
       ticketPrinterName: shift.ticket_printer_name || null,
@@ -606,7 +2243,9 @@ export class POSService {
     await this.ensureCashRegisterColumns();
     const rows = await query<any>(
       `SELECT cs.*, cr.code as cash_register_code, cr.name as cash_register_name,
-              cr.fiscal_printer_serial, cr.invoice_mode,
+              cr.fiscal_printer_serial, cr.fiscal_printer_brand, cr.fiscal_printer_model,
+              cr.fiscal_printer_connection, cr.fiscal_printer_port, cr.fiscal_printer_baud_rate,
+              cr.fiscal_printer_bridge_url, cr.invoice_mode,
               cr.ticket_printer_type, cr.ticket_printer_name, cr.ticket_print_mode,
               b.name as branch_name,
               u.full_name as cashier_name,
@@ -1760,6 +3399,69 @@ export class POSService {
         throw new Error('La caja seleccionada no está configurada como fiscal y no admite la emisión de reportes fiscales X o Z');
       }
 
+      // 1.5 Verificar si ya se emitió un Reporte Z hoy para esta caja registradora
+      if (data.reportType === 'Z') {
+        const [existingTodayZ]: any = await conn.query(
+          `SELECT id, z_number, report_date
+           FROM fiscal_reports
+           WHERE cash_register_id = ?
+             AND report_type = 'Z'
+             AND DATE(report_date) = CURRENT_DATE()
+           ORDER BY z_number DESC
+           LIMIT 1`,
+          [data.cashRegisterId]
+        );
+
+        if (Array.isArray(existingTodayZ) && existingTodayZ.length > 0) {
+          let requireSupervisorApproval = true;
+          try {
+            const { ConfigService } = await import('../config/config.service');
+            const rules = await ConfigService.getBusinessRules(companyId, data.branchId);
+            requireSupervisorApproval = Boolean(rules?.requireApprovalDuplicateZ !== false);
+          } catch {
+            requireSupervisorApproval = true;
+          }
+
+          const existingZ = existingTodayZ[0];
+          const zLabel = existingZ.z_number ? `Z-${String(existingZ.z_number).padStart(4, '0')}` : 'del día';
+
+          if (requireSupervisorApproval) {
+            const hasCreds =
+              Boolean(data.selfAuthorize) ||
+              (Boolean(data.supervisorUsernameOrEmail?.trim()) && Boolean(data.supervisorPassword));
+            if (!data.forceDuplicateZ || !hasCreds) {
+              const err: any = new Error(
+                `Ya se emitió el Reporte ${zLabel} hoy para esta caja. Requiere aprobación de supervisor para emitirlo nuevamente.`
+              );
+              err.code = 'DUPLICATE_Z_SUPERVISOR_REQUIRED';
+              err.meta = {
+                requireSupervisorApproval: true,
+                existingZNumber: existingZ.z_number || null,
+                existingReportDate: existingZ.report_date,
+              };
+              throw err;
+            }
+            await this.authorizeSupervisor(companyId, userId, {
+              usernameOrEmail: data.supervisorUsernameOrEmail,
+              password: data.supervisorPassword,
+              selfAuthorize: Boolean(data.selfAuthorize),
+              reason: data.duplicateReason || `Re-emisión de Reporte ${zLabel} del día`,
+            });
+          } else if (!data.forceDuplicateZ) {
+            const err: any = new Error(
+              `Ya se emitió el Reporte ${zLabel} hoy para esta caja. ¿Desea sacarlo de nuevo?`
+            );
+            err.code = 'DUPLICATE_Z_CONFIRMATION_REQUIRED';
+            err.meta = {
+              requireSupervisorApproval: false,
+              existingZNumber: existingZ.z_number || null,
+              existingReportDate: existingZ.report_date,
+            };
+            throw err;
+          }
+        }
+      }
+
       // 2. Determinar rango de facturas para este reporte
       let sqlInvoices = `
         SELECT 
@@ -1810,6 +3512,42 @@ export class POSService {
         zNumber = Number(maxZ[0].next_z);
       }
 
+      // 2.5 Imprimir en impresora/emulador fiscal y consultar Memoria Fiscal si es Reporte Z
+      let printerPrinted = false;
+      let printerMessage = 'Generado en pantalla (sin puerto físico configurado).';
+      let memoryRead = false;
+      let rawMemoryDump = '';
+
+      const hasHardware = Boolean(register.fiscal_printer_port || register.fiscal_printer_bridge_url);
+      if (hasHardware) {
+        const printerCfg = {
+          connection: register.fiscal_printer_connection || 'SERIAL_COM',
+          port: register.fiscal_printer_port || null,
+          baudRate: Number(register.fiscal_printer_baud_rate || 9600),
+          bridgeUrl: register.fiscal_printer_bridge_url || null,
+        };
+        const printCmd = data.reportType === 'Z' ? 'I0Z' : 'I0X';
+        const printRes = await this.sendRawFiscalCommand(printerCfg, printCmd, false);
+        printerPrinted = printRes.ok;
+        printerMessage = printRes.message;
+
+        if (data.reportType === 'Z' && printRes.ok) {
+          // Consultar memoria fiscal (U0Z) para obtener el último Z Fiscal y guardarlo en BD
+          const memRes = await this.sendRawFiscalCommand(printerCfg, 'U0Z', true);
+          if (memRes.ok && memRes.rawResponse) {
+            rawMemoryDump = memRes.rawResponse;
+            memoryRead = true;
+            // Parseo estándar TFHKA U0Z (campos separados por \n o \r o ;) si la impresora responde
+            const cleanMem = memRes.rawResponse.replace(/[\x02\x03\x06\x15]/g, '').trim();
+            const nums = cleanMem.match(/\d+(?:[.,]\d{2})?/g);
+            if (nums && nums.length >= 6) {
+              const parsedZ = parseInt(nums[0], 10);
+              if (!Number.isNaN(parsedZ) && parsedZ > 0) zNumber = parsedZ;
+            }
+          }
+        }
+      }
+
       // 3. Generar cuerpo formateado del Ticket Fiscal
       const reportDate = new Date();
       const reportId = crypto.randomUUID();
@@ -1840,6 +3578,10 @@ export class POSService {
       formattedText += `========================================\n`;
       formattedText += `       MEMORIA FISCAL AUDITADA\n`;
       formattedText += `========================================\n`;
+
+      if (rawMemoryDump) {
+        formattedText += `\n[MEMORIA FISCAL U0Z]\n${rawMemoryDump}\n`;
+      }
 
       // 4. Guardar en base de datos si es Reporte Z (o registrar X para auditoría)
       await conn.query(
@@ -1887,6 +3629,9 @@ export class POSService {
         igtfAmount: Number(igtfAmount.toFixed(2)),
         totalSales: Number(totalSales.toFixed(2)),
         formattedText,
+        printerPrinted,
+        printerMessage,
+        memoryRead,
       };
     });
   }
@@ -1925,6 +3670,44 @@ export class POSService {
       totalSales: Number(r.total_sales_amount),
       rawContent: r.raw_content,
     }));
+  }
+
+  /**
+   * Obtiene un reporte fiscal X/Z específico por ID para generar su comprobante PDF
+   */
+  static async getFiscalReportById(companyId: string, reportId: string) {
+    const rows = await query<any>(
+      `SELECT fr.*, cr.code as cash_register_code, cr.name as cash_register_name,
+              cr.fiscal_printer_serial, u.full_name as cashier_name
+       FROM fiscal_reports fr
+       INNER JOIN cash_registers cr ON fr.cash_register_id = cr.id
+       INNER JOIN branches b ON fr.branch_id = b.id
+       INNER JOIN users u ON fr.user_id = u.id
+       WHERE fr.id = ? AND b.company_id = ?
+       LIMIT 1`,
+      [reportId, companyId]
+    );
+    if (rows.length === 0) return null;
+    const r = rows[0];
+    return {
+      id: r.id,
+      reportType: r.report_type,
+      zNumber: r.z_number,
+      cashRegisterCode: r.cash_register_code,
+      cashRegisterName: r.cash_register_name,
+      fiscalPrinterSerial: r.fiscal_printer_serial,
+      cashierName: r.cashier_name,
+      reportDate: r.report_date,
+      invoicesCount: r.invoices_count,
+      firstInvoiceNumber: r.first_invoice_number,
+      lastInvoiceNumber: r.last_invoice_number,
+      baseExempt: Number(r.base_exempt_amount || 0),
+      baseTaxableGeneral: Number(r.base_taxable_general || 0),
+      taxGeneral: Number(r.tax_general_amount || 0),
+      igtfAmount: Number(r.igtf_amount || 0),
+      totalSales: Number(r.total_sales_amount || 0),
+      rawContent: r.raw_content,
+    };
   }
 
   /**

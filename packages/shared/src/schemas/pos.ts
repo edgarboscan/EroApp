@@ -110,6 +110,18 @@ export const cashRegisterSchema = z.object({
   code: z.string().min(1).max(20),
   name: z.string().min(1).max(100),
   fiscalPrinterSerial: z.string().max(50).optional().nullable(),
+  fiscalPrinterBrand: z
+    .enum(['BIXOLON_HKA', 'THE_FACTORY_HKA', 'HASAR', 'EPSON_FISCAL', 'BEMATECH', 'PNP', 'GENERIC'])
+    .optional()
+    .default('BIXOLON_HKA'),
+  fiscalPrinterModel: z.string().max(80).optional().nullable(),
+  fiscalPrinterConnection: z
+    .enum(['SERIAL_COM', 'USB_VIRTUAL_COM', 'TCP_IP', 'WINDOWS_SPOOLER', 'WEB_SERIAL'])
+    .optional()
+    .default('SERIAL_COM'),
+  fiscalPrinterPort: z.string().max(120).optional().nullable(),
+  fiscalPrinterBaudRate: z.number().int().min(1200).max(921600).optional().default(9600),
+  fiscalPrinterBridgeUrl: z.string().max(200).optional().nullable(),
   invoiceMode: z.preprocess(normalizeInvoiceMode, z.nativeEnum(POS_INVOICE_MODES)).default(POS_INVOICE_MODES.NORMAL_PRINTER),
   ticketPrinterType: z.enum(['thermal_80mm', 'thermal_58mm', 'generic_esc_pos', 'windows_spooler', 'pdf_virtual']).optional().default('thermal_80mm'),
   ticketPrinterName: z.string().max(100).optional().nullable(),
@@ -199,6 +211,11 @@ export const generateFiscalReportSchema = z.object({
   branchId: z.string().min(1),
   shiftId: z.string().min(1).optional().nullable(),
   reportType: z.enum(['X', 'Z']),
+  forceDuplicateZ: z.boolean().optional().default(false),
+  supervisorUsernameOrEmail: z.string().optional(),
+  supervisorPassword: z.string().optional(),
+  selfAuthorize: z.boolean().optional().default(false),
+  duplicateReason: z.string().optional(),
 });
 
 export type GenerateFiscalReportInput = z.infer<typeof generateFiscalReportSchema>;

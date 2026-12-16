@@ -20,7 +20,7 @@ import { CasheaService } from '../config/cashea.service';
 import { authenticate, AppEnv } from '../../middleware/auth';
 import { authorize } from '../../middleware/rbac';
 import { query } from '../../db';
-import { generateCashShiftVoucherPDF } from '../reports/reports-pdf';
+import { generateCashShiftVoucherPDF, generateFiscalReportPDF } from '../reports/reports-pdf';
 import { ReportsService } from '../reports/reports.service';
 
 export const posRouter = new Hono<AppEnv>();
@@ -504,6 +504,22 @@ posRouter.post(
       const result = await POSService.generateFiscalReport(user.companyId, user.sub, body);
       return c.json({ success: true, data: result }, 201);
     } catch (error: any) {
+      if (
+        error?.code === 'DUPLICATE_Z_SUPERVISOR_REQUIRED' ||
+        error?.code === 'DUPLICATE_Z_CONFIRMATION_REQUIRED'
+      ) {
+        return c.json(
+          {
+            success: false,
+            error: {
+              code: error.code,
+              message: error.message,
+              meta: error.meta || {},
+            },
+          },
+          409
+        );
+      }
       return c.json({ success: false, error: { code: 'FISCAL_REPORT_FAILED', message: error.message } }, 400);
     }
   }
@@ -522,6 +538,40 @@ posRouter.get('/fiscal-reports', authenticate, authorize('pos', 'read'), async (
     return c.json({ success: true, data: reports });
   } catch (error: any) {
     return c.json({ success: false, error: { code: 'FISCAL_REPORTS_FETCH_FAILED', message: error.message } }, 500);
+  }
+});
+
+// GET /api/pos/fiscal-reports/:id/pdf - Descarga / Visualización de comprobante PDF de Reporte Fiscal X/Z
+posRouter.get('/fiscal-reports/:id/pdf', authenticate, authorize('pos', 'read'), async (c) => {
+  const user = c.get('user');
+  const reportId = c.req.param('id')!;
+
+  try {
+    const report = await POSService.getFiscalReportById(user.companyId, reportId);
+    if (!report) {
+      return c.json({ success: false, error: { code: 'FISCAL_REPORT_NOT_FOUND', message: 'Reporte fiscal no encontrado' } }, 404);
+    }
+
+    const [company, userName] = await Promise.all([
+      ReportsService.getCompanyPdfInfo(user.companyId),
+      ReportsService.getUserFullName(user.sub),
+    ]);
+
+    const pdfBuffer = await generateFiscalReportPDF({
+      company,
+      report,
+      userName,
+    });
+
+    c.header('Content-Type', 'application/pdf');
+    c.header(
+      'Content-Disposition',
+      `inline; filename="reporte_fiscal_${report.reportType || 'XZ'}_${report.zNumber || report.id.slice(0, 8)}.pdf"`
+    );
+    return c.body(new Uint8Array(pdfBuffer));
+  } catch (error: any) {
+    console.error('[POS Fiscal Report PDF Error]', error);
+    return c.json({ success: false, error: { code: 'FISCAL_REPORT_PDF_FAILED', message: error.message } }, 500);
   }
 });
 
@@ -556,3 +606,109 @@ posRouter.post(
     }
   }
 );
+
+// GET /api/pos/fiscal-printers/detect - Detectar puertos COM e impresoras instaladas en el equipo
+posRouter.get('/fiscal-printers/detect', authenticate, async (c) => {
+  try {
+    const data = await POSService.detectConnectedFiscalPorts();
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'FISCAL_DETECT_FAILED', message: error.message } }, 500);
+  }
+});
+
+// POST /api/pos/fiscal-printers/test - Probar conexión con impresora fiscal configurada
+posRouter.post('/fiscal-printers/test', authenticate, async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const data = await POSService.testFiscalPrinterConnection({
+      connection: String(body.connection || 'SERIAL_COM'),
+      port: body.port || null,
+      baudRate: Number(body.baudRate || 9600),
+      bridgeUrl: body.bridgeUrl || null,
+    });
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'FISCAL_TEST_FAILED', message: error.message } }, 400);
+  }
+});
+
+// POST /api/pos/fiscal-printers/status - Consultar status en vivo de la impresora fiscal (comando S1)
+posRouter.post('/fiscal-printers/status', authenticate, authorize('pos', 'read'), async (c) => {
+  const user = c.get('user');
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const data = await POSService.getFiscalPrinterStatus(user.companyId, {
+      cashRegisterId: body.cashRegisterId || null,
+      brand: body.brand || null,
+      connection: body.connection || null,
+      port: body.port || null,
+      baudRate: body.baudRate ? Number(body.baudRate) : null,
+      bridgeUrl: body.bridgeUrl || null,
+    });
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'FISCAL_STATUS_FAILED', message: error.message } }, 400);
+  }
+});
+
+// POST /api/pos/fiscal-printers/print-invoice - Enviar factura directamente a impresora/emulador fiscal
+posRouter.post('/fiscal-printers/print-invoice', authenticate, async (c) => {
+  const user = c.get('user');
+  try {
+    const body = await c.req.json();
+    const data = await POSService.printToFiscalPrinter(user.companyId, body);
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'FISCAL_PRINT_FAILED', message: error.message } }, 400);
+  }
+});
+
+// GET /api/pos/invoices - Listar facturas POS con estado de impresión fiscal
+posRouter.get('/invoices', authenticate, authorize('pos', 'read'), async (c) => {
+  const user = c.get('user');
+  try {
+    const data = await POSService.getPosInvoices(user.companyId, {
+      branchId: c.req.query('branchId') || user.branchId,
+      shiftId: c.req.query('shiftId'),
+      fiscalPrinted: c.req.query('fiscalPrinted'),
+      status: c.req.query('status'),
+      search: c.req.query('search'),
+      limit: Number(c.req.query('limit') || 50),
+    });
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'POS_INVOICES_FETCH_FAILED', message: error.message } }, 500);
+  }
+});
+
+// POST /api/pos/invoices/:id/reprint-fiscal - Reimprimir factura fiscal no impresa
+posRouter.post('/invoices/:id/reprint-fiscal', authenticate, authorize('pos', 'read'), async (c) => {
+  const user = c.get('user');
+  const invoiceId = c.req.param('id')!;
+  try {
+    const data = await POSService.reprintFiscalInvoice(user.companyId, invoiceId);
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'FISCAL_REPRINT_FAILED', message: error.message } }, 400);
+  }
+});
+
+// POST /api/pos/invoices/:id/annul-unprinted - Anular factura fiscal no impresa con autorización
+posRouter.post('/invoices/:id/annul-unprinted', authenticate, authorize('pos', 'read'), async (c) => {
+  const user = c.get('user');
+  const invoiceId = c.req.param('id')!;
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const data = await POSService.annulUnprintedFiscalInvoice(user.companyId, user.sub, {
+      invoiceId,
+      reason: String(body.reason || ''),
+      usernameOrEmail: body.usernameOrEmail,
+      password: body.password,
+      selfAuthorize: Boolean(body.selfAuthorize),
+    });
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'FISCAL_ANNUL_FAILED', message: error.message } }, 400);
+  }
+});

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppRouter } from './routes/AppRouter';
 import { Toaster } from 'sonner';
 import { SessionWatcher } from './components/auth/SessionWatcher';
+import { GlobalErrorViewerModal } from './components/ui/GlobalErrorViewerModal';
 import { useThemeStore } from './stores/themeStore';
 
 const queryClient = new QueryClient({
@@ -29,6 +30,7 @@ export const App: React.FC = () => {
       <BrowserRouter>
         <SessionWatcher />
         <AppRouter />
+        <GlobalErrorViewerModal />
         <Toaster position="top-right" richColors theme={resolvedTheme} style={{ zIndex: 99999 }} />
       </BrowserRouter>
     </QueryClientProvider>

@@ -462,37 +462,6 @@ export const FiscalInvoiceModal: React.FC<FiscalInvoiceModalProps> = ({
               <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">CLIENTE:</span> {data.customerName}</div>
               <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">RIF/CI:</span> {data.customerRif}</div>
               {data.customerAddress && <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">DIR:</span> {data.customerAddress}</div>}
-              {data.fulfillmentType && data.fulfillmentType !== 'IN_STORE' && (
-                <div className="mt-1 pt-1 border-t border-dotted border-neutral-300 dark:border-neutral-700">
-                  <div>
-                    <span className="font-semibold text-neutral-900 dark:text-neutral-100">ENTREGA:</span>{' '}
-                    {data.fulfillmentType === 'DELIVERY' ? 'DELIVERY A DOMICILIO' : 'PICKUP (RETIRO EN TIENDA)'}
-                  </div>
-                  {data.deliveryAddress && (
-                    <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">DIR. ENTREGA:</span> {data.deliveryAddress}</div>
-                  )}
-                  {data.deliveryPhone && (
-                    <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">TEL. ENTREGA:</span> {data.deliveryPhone}</div>
-                  )}
-                  {data.deliveryDriverName && (
-                    <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">REPARTIDOR:</span> {data.deliveryDriverName}</div>
-                  )}
-                  {data.deliveryNotes && (
-                    <div><span className="font-semibold text-neutral-900 dark:text-neutral-100">NOTA ENTREGA:</span> {data.deliveryNotes}</div>
-                  )}
-                  {data.deliveryFeeMode === 'INCLUDED_IN_INVOICE' && (data.deliveryFeeUsd || 0) > 0 && (
-                    <div>
-                      <span className="font-semibold text-neutral-900 dark:text-neutral-100">COSTO DELIVERY (INCLUIDO):</span>{' '}
-                      {formatMoneyUSD(data.deliveryFeeUsd || 0)} ({formatMoneyVES((data.deliveryFeeUsd || 0) * data.exchangeRate)})
-                    </div>
-                  )}
-                  {data.deliveryFeeMode === 'PAY_ON_DELIVERY' && (data.deliveryFeeUsd || 0) > 0 && (
-                    <div className="font-bold">
-                      DELIVERY POR COBRAR AL ENTREGAR: {formatMoneyUSD(data.deliveryFeeUsd || 0)} ({formatMoneyVES((data.deliveryFeeUsd || 0) * data.exchangeRate)})
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             {/* Items Header */}
@@ -514,15 +483,28 @@ export const FiscalInvoiceModal: React.FC<FiscalInvoiceModalProps> = ({
                       : 0
                 );
                 const hasDiscount = itemDiscountPct > 0 || itemDiscountAmt > 0;
+                const addons = item.addons || [];
+                const paidAddons = isFiscal ? addons.filter((a) => Number(a.priceUsd || 0) > 0) : [];
+                const freeAddons = isFiscal ? addons.filter((a) => Number(a.priceUsd || 0) <= 0) : addons;
+                const paidAddonsUnitCost = paidAddons.reduce(
+                  (sum, a) => sum + Number(a.priceUsd || 0) * Math.max(1, Number(a.quantity || 1)),
+                  0
+                );
+                const displayUnitPrice = isFiscal
+                  ? Math.max(0, Number(item.unitPrice || 0) - paidAddonsUnitCost)
+                  : item.unitPrice;
+                const displayBaseTotal = isFiscal
+                  ? Number((item.quantity * displayUnitPrice * (1 - itemDiscountPct / 100)).toFixed(2))
+                  : item.total;
 
                 return (
                   <div key={idx} className="space-y-0.5 py-0.5 border-b border-dotted border-neutral-100 dark:border-neutral-800 last:border-b-0">
                     <div className="flex justify-between items-start text-[10px]">
                       <div className="w-1/2 truncate pr-1">
                         <div className="truncate font-medium text-neutral-900 dark:text-neutral-100">{item.name}</div>
-                        {item.addons && item.addons.length > 0 && (
+                        {freeAddons.length > 0 && (
                           <div className="space-y-0.5 pl-1.5 mt-0.5 border-l border-neutral-300 dark:border-neutral-700">
-                            {item.addons.map((ad, adIdx) => (
+                            {freeAddons.map((ad, adIdx) => (
                               <div key={adIdx} className="text-[9px] text-neutral-600 dark:text-neutral-400 truncate">
                                 + {ad.quantity > 1 ? `${ad.quantity}x ` : ''}{ad.name}{' '}
                                 ({ad.priceUsd > 0 ? `+${formatMoneyUSD(ad.priceUsd * ad.quantity)}` : 'Sin costo'})
@@ -535,12 +517,32 @@ export const FiscalInvoiceModal: React.FC<FiscalInvoiceModalProps> = ({
                         </div>
                       </div>
                       <div className="w-1/4 text-right text-neutral-600 dark:text-neutral-300 font-mono">
-                        {item.quantity} x {formatMoneyUSD(item.unitPrice)}
+                        {item.quantity} x {formatMoneyUSD(displayUnitPrice)}
                       </div>
                       <div className="w-1/4 text-right font-bold text-neutral-900 dark:text-neutral-100 font-mono">
-                        {formatMoneyUSD(item.total)}
+                        {formatMoneyUSD(displayBaseTotal)}
                       </div>
                     </div>
+                    {paidAddons.map((ad, adIdx) => {
+                      const adQty = Number(item.quantity || 1) * Math.max(1, Number(ad.quantity || 1));
+                      const adLineTotal = Number((adQty * Number(ad.priceUsd || 0) * (1 - itemDiscountPct / 100)).toFixed(2));
+                      return (
+                        <div key={`paid-ad-${adIdx}`} className="flex justify-between items-start text-[10px] pl-1">
+                          <div className="w-1/2 truncate pr-1">
+                            <div className="truncate font-medium text-neutral-900 dark:text-neutral-100">+ {ad.name}</div>
+                            <div className="text-[9px] text-neutral-500 dark:text-neutral-400">
+                              Alícuota: {item.taxRate > 0 ? `${item.taxRate}%` : '(E)'}
+                            </div>
+                          </div>
+                          <div className="w-1/4 text-right text-neutral-600 dark:text-neutral-300 font-mono">
+                            {adQty} x {formatMoneyUSD(ad.priceUsd)}
+                          </div>
+                          <div className="w-1/4 text-right font-bold text-neutral-900 dark:text-neutral-100 font-mono">
+                            {formatMoneyUSD(adLineTotal)}
+                          </div>
+                        </div>
+                      );
+                    })}
                     {hasDiscount && (
                       <div className="flex justify-between items-center text-[9px] text-emerald-700 dark:text-emerald-400 font-mono pl-1">
                         <span>
@@ -620,6 +622,88 @@ export const FiscalInvoiceModal: React.FC<FiscalInvoiceModalProps> = ({
                 </>
               )}
             </div>
+
+            {/* Documento No Fiscal separado para Delivery o Pickup */}
+            {data.fulfillmentType && data.fulfillmentType !== 'IN_STORE' && (
+              <div
+                style={{ pageBreakBefore: 'always' }}
+                className="mt-4 pt-3 border-t-2 border-dashed border-neutral-400 dark:border-neutral-600 space-y-1.5 text-[10px]"
+              >
+                <div className="text-center border-b border-dashed border-neutral-300 dark:border-neutral-700 pb-1.5 space-y-0.5">
+                  <div className="font-bold text-[10px] text-neutral-900 dark:text-neutral-100">
+                    DOCUMENTO NO FISCAL
+                  </div>
+                  <div className="font-bold text-[11px] text-neutral-900 dark:text-neutral-100">
+                    {data.fulfillmentType === 'DELIVERY'
+                      ? 'COMPROBANTE DE DELIVERY'
+                      : 'COMPROBANTE DE PICKUP'}
+                  </div>
+                  <div className="text-[9px] font-mono text-neutral-600 dark:text-neutral-400">
+                    FACTURA REF: {data.invoiceNumber}
+                  </div>
+                </div>
+                <div className="space-y-0.5">
+                  <div>
+                    <span className="font-semibold text-neutral-900 dark:text-neutral-100">CLIENTE:</span>{' '}
+                    {data.customerName}
+                  </div>
+                  <div>
+                    <span className="font-semibold text-neutral-900 dark:text-neutral-100">RIF/CI:</span>{' '}
+                    {data.customerRif}
+                  </div>
+                  {data.deliveryPhone && (
+                    <div>
+                      <span className="font-semibold text-neutral-900 dark:text-neutral-100">TEL. ENTREGA:</span>{' '}
+                      {data.deliveryPhone}
+                    </div>
+                  )}
+                  {data.fulfillmentType === 'DELIVERY' ? (
+                    <>
+                      {data.deliveryAddress && (
+                        <div>
+                          <span className="font-semibold text-neutral-900 dark:text-neutral-100">DIR. ENTREGA:</span>{' '}
+                          {data.deliveryAddress}
+                        </div>
+                      )}
+                      {data.deliveryDriverName && (
+                        <div>
+                          <span className="font-semibold text-neutral-900 dark:text-neutral-100">REPARTIDOR:</span>{' '}
+                          {data.deliveryDriverName}
+                        </div>
+                      )}
+                      {data.deliveryFeeMode === 'INCLUDED_IN_INVOICE' && (data.deliveryFeeUsd || 0) > 0 && (
+                        <div>
+                          <span className="font-semibold text-neutral-900 dark:text-neutral-100">DELIVERY (INCLUIDO):</span>{' '}
+                          {formatMoneyUSD(data.deliveryFeeUsd || 0)} ({formatMoneyVES((data.deliveryFeeUsd || 0) * data.exchangeRate)})
+                        </div>
+                      )}
+                      {data.deliveryFeeMode === 'PAY_ON_DELIVERY' && (data.deliveryFeeUsd || 0) > 0 && (
+                        <div className="font-bold">
+                          COBRAR AL ENTREGAR: {formatMoneyUSD(data.deliveryFeeUsd || 0)} ({formatMoneyVES((data.deliveryFeeUsd || 0) * data.exchangeRate)})
+                        </div>
+                      )}
+                      {(!data.deliveryFeeMode || data.deliveryFeeMode === 'NONE') && (
+                        <div>
+                          <span className="font-semibold text-neutral-900 dark:text-neutral-100">DELIVERY:</span>{' '}
+                          Sin costo adicional
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div>
+                      <span className="font-semibold text-neutral-900 dark:text-neutral-100">MODALIDAD:</span>{' '}
+                      Retiro en Tienda (Pickup)
+                    </div>
+                  )}
+                  {data.deliveryNotes && (
+                    <div>
+                      <span className="font-semibold text-neutral-900 dark:text-neutral-100">NOTAS:</span>{' '}
+                      {data.deliveryNotes}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </Modal>

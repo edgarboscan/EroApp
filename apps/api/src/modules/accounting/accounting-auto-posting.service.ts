@@ -1679,4 +1679,85 @@ export class AccountingAutoPostingService {
 
     return { entryId: entry?.id };
   }
+
+  /**
+   * Revierte (o anula si está en borrador) los asientos contables generados para un documento anulado
+   */
+  static async reverseEntriesForOrigin(
+    conn: any,
+    companyId: string,
+    originId: string,
+    userId: string,
+    reason: string
+  ): Promise<{ reversedEntryIds: string[]; annulledDraftIds: string[] }> {
+    const reversedEntryIds: string[] = [];
+    const annulledDraftIds: string[] = [];
+
+    const [entries]: any = await conn.query(
+      `SELECT id, branch_id, concept, currency, exchange_rate, origin_type, status
+       FROM accounting_journal_entries
+       WHERE company_id = ?
+         AND origin_id = ?
+         AND origin_type IN ('SALE_INVOICE', 'SALE_COST', 'POS_SALE')
+         AND status != 'ANNULLED'`,
+      [companyId, originId]
+    );
+
+    if (!Array.isArray(entries) || entries.length === 0) {
+      return { reversedEntryIds, annulledDraftIds };
+    }
+
+    for (const entry of entries) {
+      if (entry.status === 'DRAFT') {
+        await conn.query(
+          `UPDATE accounting_journal_entries
+           SET status = 'ANNULLED',
+               notes = CONCAT(COALESCE(notes, ''), ?)
+           WHERE id = ?`,
+          [` | Anulado automáticamente: ${reason}`.slice(0, 200), entry.id]
+        );
+        annulledDraftIds.push(entry.id);
+        continue;
+      }
+
+      const [lineRows]: any = await conn.query(
+        `SELECT account_id, description, debit_ves, credit_ves, debit_usd, credit_usd, reference_doc
+         FROM accounting_journal_lines
+         WHERE journal_entry_id = ?`,
+        [entry.id]
+      );
+
+      if (!Array.isArray(lineRows) || lineRows.length < 2) continue;
+
+      const reversal = await this.createInternalEntry(conn, {
+        companyId,
+        userId,
+        branchId: entry.branch_id,
+        entryDate: new Date().toISOString().slice(0, 10),
+        entryType: 'ADJUSTMENT',
+        concept: `Reversión por Anulación: ${entry.concept}`,
+        notes: reason,
+        currency: entry.currency || 'VES',
+        exchangeRate: Number(entry.exchange_rate || 1),
+        originType: `${entry.origin_type}_REVERSAL`,
+        originId: entry.id,
+        status: 'POSTED',
+        lines: lineRows.map((l: any) => ({
+          accountId: l.account_id,
+          description: `Reversión: ${l.description || entry.concept}`,
+          debitVes: Number(l.credit_ves || 0),
+          creditVes: Number(l.debit_ves || 0),
+          debitUsd: Number(l.credit_usd || 0),
+          creditUsd: Number(l.debit_usd || 0),
+          referenceDoc: l.reference_doc || null,
+        })),
+      });
+
+      if (reversal?.id) {
+        reversedEntryIds.push(reversal.id);
+      }
+    }
+
+    return { reversedEntryIds, annulledDraftIds };
+  }
 }

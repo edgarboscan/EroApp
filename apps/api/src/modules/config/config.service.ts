@@ -859,11 +859,14 @@ export class ConfigService {
    */
   static async getBusinessRules(companyId: string, branchId?: string) {
     try {
+      await query(`ALTER TABLE business_rules ADD COLUMN sales_book_source VARCHAR(20) NOT NULL DEFAULT 'INVOICES'`).catch(() => {});
+      await query(`ALTER TABLE business_rules ADD COLUMN require_approval_duplicate_z TINYINT(1) NOT NULL DEFAULT 1`).catch(() => {});
       const rows = await query<any>(
         `SELECT id, company_id, branch_id, allow_credit_sales, require_approval_discount,
                 max_discount_allowed, pos_invoice_mode, sales_invoice_mode, tax_affects_final_price,
                 enforce_credit_limit, require_approval_credit_exceeded, allow_negative_stock,
-                require_approval_negative_stock, retention_period_years, composite_cost_source
+                require_approval_negative_stock, retention_period_years, composite_cost_source,
+                show_raw_materials_in_pos, sales_book_source, require_approval_duplicate_z
          FROM business_rules
          WHERE company_id = ? AND (${branchId ? 'branch_id = ? OR branch_id IS NULL' : 'branch_id IS NULL'})
          ORDER BY branch_id DESC
@@ -890,6 +893,8 @@ export class ConfigService {
           retentionPeriodYears: Number(r.retention_period_years),
           compositeCostSource: (r.composite_cost_source === 'SALE_PRICE' ? 'SALE_PRICE' : 'COST_PRICE') as 'COST_PRICE' | 'SALE_PRICE',
           showRawMaterialsInPos: Boolean(r.show_raw_materials_in_pos !== undefined ? r.show_raw_materials_in_pos : 0),
+          salesBookSource: (r.sales_book_source === 'FISCAL_Z' ? 'FISCAL_Z' : 'INVOICES') as 'INVOICES' | 'FISCAL_Z',
+          requireApprovalDuplicateZ: Boolean(r.require_approval_duplicate_z !== undefined ? r.require_approval_duplicate_z : 1),
         };
       }
     } catch {
@@ -912,6 +917,8 @@ export class ConfigService {
       retentionPeriodYears: 5,
       compositeCostSource: 'COST_PRICE' as const,
       showRawMaterialsInPos: false,
+      salesBookSource: 'INVOICES' as const,
+      requireApprovalDuplicateZ: true,
     };
   }
 
@@ -921,14 +928,16 @@ export class ConfigService {
   static async updateBusinessRules(companyId: string, input: UpdateBusinessRulesInput) {
     const id = crypto.randomUUID();
     try {
+      await query(`ALTER TABLE business_rules ADD COLUMN sales_book_source VARCHAR(20) NOT NULL DEFAULT 'INVOICES'`).catch(() => {});
+      await query(`ALTER TABLE business_rules ADD COLUMN require_approval_duplicate_z TINYINT(1) NOT NULL DEFAULT 1`).catch(() => {});
       await query(
         `INSERT INTO business_rules (
            id, company_id, branch_id, allow_credit_sales, require_approval_discount,
            max_discount_allowed, pos_invoice_mode, sales_invoice_mode, tax_affects_final_price,
            enforce_credit_limit, require_approval_credit_exceeded, allow_negative_stock,
            require_approval_negative_stock, retention_period_years, composite_cost_source,
-           show_raw_materials_in_pos
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           show_raw_materials_in_pos, sales_book_source, require_approval_duplicate_z
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            allow_credit_sales = VALUES(allow_credit_sales),
            require_approval_discount = VALUES(require_approval_discount),
@@ -942,7 +951,9 @@ export class ConfigService {
            require_approval_negative_stock = VALUES(require_approval_negative_stock),
            retention_period_years = VALUES(retention_period_years),
            composite_cost_source = VALUES(composite_cost_source),
-           show_raw_materials_in_pos = VALUES(show_raw_materials_in_pos)`,
+           show_raw_materials_in_pos = VALUES(show_raw_materials_in_pos),
+           sales_book_source = VALUES(sales_book_source),
+           require_approval_duplicate_z = VALUES(require_approval_duplicate_z)`,
         [
           id,
           companyId,
@@ -960,6 +971,8 @@ export class ConfigService {
           input.retentionPeriodYears,
           input.compositeCostSource || 'COST_PRICE',
           input.showRawMaterialsInPos ? 1 : 0,
+          input.salesBookSource || 'INVOICES',
+          input.requireApprovalDuplicateZ !== false ? 1 : 0,
         ]
       );
     } catch {

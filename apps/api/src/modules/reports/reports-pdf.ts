@@ -2286,6 +2286,111 @@ export class ReportsPdfEngine {
   }
 
   /**
+   * 10B. ACTA DE REPORTE FISCAL (CORTE X / CIERRE Z)
+   */
+  static generateFiscalReportPDF(
+    report: any,
+    company: CompanyPdfInfo,
+    userName: string
+  ): Buffer {
+    const isZ = String(report.reportType || '').toUpperCase() === 'Z';
+    const reportLabel = isZ ? 'REPORTE FISCAL Z (CIERRE DIARIO)' : 'REPORTE FISCAL X (LECTURA DE TURNO)';
+    const { doc, startY, pageWidth } = this.initDocument(company, {
+      title: reportLabel,
+      subtitle: 'Comprobante Oficial de Lectura de Memoria Fiscal SENIAT',
+      periodText: `N° Z: ${report.zNumber || '-'}  •  Caja: ${report.cashRegisterCode || report.cashRegisterName || '01'}  •  Fecha: ${report.reportDate ? String(report.reportDate).slice(0, 19).replace('T', ' ') : '-'}`,
+      userName,
+      orientation: 'portrait',
+      auditId: `FIS-${isZ ? 'Z' : 'X'}-${String(report.zNumber || report.id?.slice(0, 6) || '001')}`,
+    });
+
+    const cards: KpiCardItem[] = [
+      {
+        label: 'Total Ventas Reportadas',
+        value: this.fmtUSD(report.totalSales),
+        sub: `${Number(report.invoicesCount || 0)} facturas emitidas`,
+      },
+      {
+        label: 'Base Imponible (16%)',
+        value: this.fmtUSD(report.baseTaxableGeneral),
+        sub: 'Gravado alícuota general',
+      },
+      {
+        label: 'IVA Débito Fiscal',
+        value: this.fmtUSD(report.taxGeneral),
+        sub: 'Impuesto al Valor Agregado',
+      },
+      {
+        label: 'IGTF Percibido (3%)',
+        value: this.fmtUSD(report.igtfAmount),
+        sub: 'Pagos en divisas',
+      },
+    ];
+
+    let currentY = this.drawKpiCards(doc, startY, cards, pageWidth);
+
+    const leftLines = [
+      `Tipo de Reporte: ${reportLabel}`,
+      `Número Z Fiscal: #${String(report.zNumber || 0).padStart(4, '0')}`,
+      `Caja Registradora: ${report.cashRegisterCode || 'C-01'} - ${report.cashRegisterName || 'Principal'}`,
+      `Serial Impresora Fiscal: ${report.fiscalPrinterSerial || 'VIRTUAL-FISCAL-VE'}`,
+    ];
+    const rightLines = [
+      `Cajero / Emisor: ${report.cashierName || userName}`,
+      `Fecha de Emisión: ${report.reportDate ? String(report.reportDate).slice(0, 19).replace('T', ' ') : '-'}`,
+      `Primera Factura: ${report.firstInvoiceNumber || 'N/A'}`,
+      `Última Factura: ${report.lastInvoiceNumber || 'N/A'}`,
+    ];
+
+    currentY = this.drawTwoColumnInfoCards(
+      doc,
+      currentY,
+      { title: 'IDENTIFICACIÓN FISCAL DEL EQUIPO', lines: leftLines },
+      { title: 'RANGO DE DOCUMENTOS Y AUDITORÍA', lines: rightLines },
+      pageWidth
+    );
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(this.COLOR_PRIMARY[0], this.COLOR_PRIMARY[1], this.COLOR_PRIMARY[2]);
+    doc.text('1. RESUMEN TRIBUTARIO DE MEMORIA FISCAL', 14, currentY + 1);
+
+    autoTable(doc, {
+      head: [['Concepto Tributario', 'Monto (USD)']],
+      body: [
+        ['Ventas Exentas / No Sujetas (E)', this.fmtUSD(report.baseExempt)],
+        ['Base Imponible Alícuota General (16%)', this.fmtUSD(report.baseTaxableGeneral)],
+        ['IVA Alícuota General (16%)', this.fmtUSD(report.taxGeneral)],
+        ['IGTF Percibido (3%)', this.fmtUSD(report.igtfAmount)],
+        ['TOTAL GENERAL REPORTADO', this.fmtUSD(report.totalSales)],
+      ],
+      startY: currentY + 4,
+      theme: 'grid',
+      headStyles: { fillColor: this.COLOR_PRIMARY, fontSize: 8 },
+      styles: { fontSize: 8, cellPadding: 2.5 },
+      columnStyles: { 1: { halign: 'right', fontStyle: 'bold' } },
+      margin: { left: 14, right: 14 },
+    });
+
+    currentY = (doc as any).lastAutoTable.finalY + 8;
+
+    if (report.rawContent) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(this.COLOR_PRIMARY[0], this.COLOR_PRIMARY[1], this.COLOR_PRIMARY[2]);
+      doc.text('2. CINTA DE AUDITORÍA / LECTURA CRUDA DE IMPRESORA FISCAL', 14, currentY);
+
+      doc.setFont('courier', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(40, 40, 40);
+      const rawLines = String(report.rawContent).split(/\r?\n/).slice(0, 35);
+      doc.text(rawLines, 14, currentY + 5);
+    }
+
+    return this.finalize(doc);
+  }
+
+  /**
    * 11. COTIZACIÓN / PRESUPUESTO COMERCIAL DE VENTAS
    */
   static generateQuotationPDF(
@@ -5495,6 +5600,14 @@ export async function generateCashShiftVoucherPDF(data: {
   userName?: string;
 }): Promise<Buffer> {
   return ReportsPdfEngine.generateCashShiftVoucherPDF(data.shift, data.company, data.userName || data.shift?.cashierName || 'Cajero');
+}
+
+export async function generateFiscalReportPDF(data: {
+  company: CompanyPdfInfo;
+  report: any;
+  userName?: string;
+}): Promise<Buffer> {
+  return ReportsPdfEngine.generateFiscalReportPDF(data.report, data.company, data.userName || data.report?.cashierName || 'Cajero');
 }
 
 export async function generateQuotationPDF(data: {

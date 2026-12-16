@@ -83,20 +83,15 @@ Paso 4: Levantar el Backend (API) con PM2
 En C:\AureoERP ejecuta:
 
 powershell
-pm2 start apps/api/dist/index.js --name aureo-api --cwd C:\AureoERP\apps\api
+pm2 start C:\AureoERP\apps\api\src\index.ts --name aureo-api --cwd C:\AureoERP\apps\api --node-args="--import tsx"
 pm2 save
+pm2 logs aureo-api --lines 20
 
-Verifica que respondió bien abriendo http://localhost:3000/health (o revisando pm2 logs aureo-api).
-
-Si da error, Lo siguiente:
-cd C:\AureoERP
+PARA LIMPEAR PM2:
 pm2 delete aureo-api
-Remove-Item -Recurse -Force node_modules, apps\api\node_modules, apps\web\node_modules, packages\shared\node_modules -ErrorAction SilentlyContinue
-pnpm install
-pnpm build
-pm2 start C:\AureoERP\apps\api\dist\index.js --name aureo-api --cwd C:\AureoERP\apps\api
+pm2 flush
+pm2 start C:\AureoERP\apps\api\src\index.ts --name aureo-api --cwd C:\AureoERP\apps\api --node-args="--import tsx"
 pm2 save
-Luego verifica con:
 pm2 logs aureo-api --lines 20
 
 Paso 5: Configurar Nginx para servir el Frontend y conectar /api/

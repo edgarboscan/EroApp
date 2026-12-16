@@ -124,6 +124,43 @@ export class ReportsService {
    * Reporte de Libro de Ventas Fiscal (SENIAT)
    */
   static async getSalesBookReport(companyId: string, period?: string) {
+    try {
+      const { ConfigService } = await import('../config/config.service');
+      const rules = await ConfigService.getBusinessRules(companyId);
+      if (rules?.salesBookSource === 'FISCAL_Z') {
+        const rows = await query<any>(
+          `SELECT fr.id AS invoice_id,
+                  fr.branch_id,
+                  b.name AS branch_name,
+                  'RESUMEN-Z' AS customer_rif,
+                  CONCAT('Resumen Z Fiscal - ', cr.code, ' (', cr.name, ')') AS customer_name,
+                  CONCAT('Z-', LPAD(COALESCE(fr.z_number, 0), 4, '0'), ' [', COALESCE(fr.first_invoice_number, 'N/A'), ' - ', COALESCE(fr.last_invoice_number, 'N/A'), ']') AS invoice_number,
+                  COALESCE(cr.fiscal_printer_serial, 'IMPRESORA-FISCAL') AS control_number,
+                  DATE(fr.report_date) AS emission_date,
+                  fr.total_sales_amount AS total_amount,
+                  fr.base_exempt_amount,
+                  fr.base_taxable_general AS base_taxable_amount,
+                  16.00 AS tax_rate,
+                  fr.tax_general_amount AS tax_amount,
+                  fr.igtf_amount,
+                  0.00 AS iva_retained_amount,
+                  DATE_FORMAT(fr.report_date, '%Y-%m') AS fiscal_period,
+                  ROW_NUMBER() OVER (ORDER BY fr.report_date ASC, fr.z_number ASC) AS row_num
+           FROM fiscal_reports fr
+           INNER JOIN branches b ON fr.branch_id = b.id
+           INNER JOIN cash_registers cr ON fr.cash_register_id = cr.id
+           WHERE b.company_id = ?
+             AND fr.report_type = 'Z'
+             AND (? IS NULL OR DATE_FORMAT(fr.report_date, '%Y-%m') = ?)
+           ORDER BY fr.report_date ASC, fr.z_number ASC`,
+          [companyId, period || null, period || null]
+        );
+        return rows;
+      }
+    } catch {
+      // Fallback al libro estándar si falla lectura de regla
+    }
+
     return await query<any>(
       `SELECT * FROM v_book_sales 
        WHERE company_id = ? AND (? IS NULL OR fiscal_period = ?)

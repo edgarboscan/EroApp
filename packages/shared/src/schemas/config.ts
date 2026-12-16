@@ -105,6 +105,8 @@ export const updateBusinessRulesSchema = z.object({
   retentionPeriodYears: z.number().int().min(5, 'El período mínimo de auditoría fiscal es de 5 años').default(5),
   compositeCostSource: z.enum(['COST_PRICE', 'SALE_PRICE']).default('COST_PRICE'),
   showRawMaterialsInPos: z.boolean().default(false),
+  salesBookSource: z.enum(['INVOICES', 'FISCAL_Z']).default('INVOICES'),
+  requireApprovalDuplicateZ: z.boolean().default(true),
 });
 
 export type UpdateBusinessRulesInput = z.infer<typeof updateBusinessRulesSchema>;

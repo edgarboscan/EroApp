@@ -796,19 +796,60 @@ export class TaxesService {
   static async getSalesBook(companyId: string, period: string, branchId?: string) {
     const companyTaxStatus = await this.getCompanyTaxStatus(companyId);
 
-    let sql = `
-      SELECT * FROM v_book_sales
-      WHERE company_id = ? AND fiscal_period = ?
-    `;
-    const params: any[] = [companyId, period];
-
-    if (branchId) {
-      sql += ` AND branch_id = ?`;
-      params.push(branchId);
+    let useFiscalZ = false;
+    try {
+      const { ConfigService } = await import('../config/config.service');
+      const rules = await ConfigService.getBusinessRules(companyId, branchId);
+      useFiscalZ = rules?.salesBookSource === 'FISCAL_Z';
+    } catch {
+      useFiscalZ = false;
     }
-    sql += ` ORDER BY emission_date ASC, invoice_number ASC`;
 
-    const rows = await query<any>(sql, params);
+    let rows: any[] = [];
+    if (useFiscalZ) {
+      let zSql = `
+        SELECT fr.id AS invoice_id,
+               fr.branch_id,
+               b.name AS branch_name,
+               'RESUMEN-Z' AS customer_rif,
+               CONCAT('Resumen Z Fiscal - ', cr.code, ' (', cr.name, ')') AS customer_name,
+               CONCAT('Z-', LPAD(COALESCE(fr.z_number, 0), 4, '0'), ' [', COALESCE(fr.first_invoice_number, 'N/A'), ' - ', COALESCE(fr.last_invoice_number, 'N/A'), ']') AS invoice_number,
+               COALESCE(cr.fiscal_printer_serial, 'IMPRESORA-FISCAL') AS control_number,
+               DATE(fr.report_date) AS emission_date,
+               fr.total_sales_amount AS total_amount,
+               fr.base_exempt_amount,
+               fr.base_taxable_general AS base_taxable_amount,
+               16.00 AS tax_rate,
+               fr.tax_general_amount AS tax_amount,
+               fr.igtf_amount,
+               0.00 AS iva_retained_amount,
+               DATE_FORMAT(fr.report_date, '%Y-%m') AS fiscal_period
+        FROM fiscal_reports fr
+        INNER JOIN branches b ON fr.branch_id = b.id
+        INNER JOIN cash_registers cr ON fr.cash_register_id = cr.id
+        WHERE b.company_id = ? AND fr.report_type = 'Z' AND DATE_FORMAT(fr.report_date, '%Y-%m') = ?
+      `;
+      const zParams: any[] = [companyId, period];
+      if (branchId) {
+        zSql += ` AND fr.branch_id = ?`;
+        zParams.push(branchId);
+      }
+      zSql += ` ORDER BY fr.report_date ASC, fr.z_number ASC`;
+      rows = await query<any>(zSql, zParams);
+    } else {
+      let sql = `
+        SELECT * FROM v_book_sales
+        WHERE company_id = ? AND fiscal_period = ?
+      `;
+      const params: any[] = [companyId, period];
+
+      if (branchId) {
+        sql += ` AND branch_id = ?`;
+        params.push(branchId);
+      }
+      sql += ` ORDER BY emission_date ASC, invoice_number ASC`;
+      rows = await query<any>(sql, params);
+    }
 
     const mapped = rows.map((r, index) => ({
       rowNum: index + 1,
