@@ -52,7 +52,7 @@ export class SupplierNotesService {
     let sql = `
       SELECT sn.id, sn.company_id, sn.branch_id, b.name as branch_name,
              sn.supplier_id, s.rif as supplier_rif, s.name as supplier_name,
-             sn.user_id, u.name as user_name,
+             sn.user_id, u.full_name as user_name,
              sn.warehouse_id, w.name as warehouse_name,
              sn.affected_invoice_id, pi.invoice_number as affected_invoice_number,
              sn.type, sn.note_number, sn.control_number, sn.note_date,
@@ -153,7 +153,7 @@ export class SupplierNotesService {
     const noteRows = await query<any>(
       `SELECT sn.id, sn.company_id, sn.branch_id, b.name as branch_name,
               sn.supplier_id, s.rif as supplier_rif, s.name as supplier_name,
-              sn.user_id, u.name as user_name,
+              sn.user_id, u.full_name as user_name,
               sn.warehouse_id, w.name as warehouse_name,
               sn.affected_invoice_id, pi.invoice_number as affected_invoice_number,
               sn.type, sn.note_number, sn.control_number, sn.note_date,
@@ -192,7 +192,7 @@ export class SupplierNotesService {
     // Obtener aplicaciones de crédito (si aplica)
     const appRows = await query<any>(
       `SELECT sna.id, sna.note_id, sna.payable_id, sna.amount_applied,
-              sna.notes, sna.created_by, u.name as user_name, sna.created_at as applied_date,
+              sna.notes, sna.created_by, u.full_name as user_name, sna.created_at as applied_date,
               pi.invoice_number
        FROM supplier_note_applications sna
        INNER JOIN users u ON sna.created_by = u.id
@@ -614,6 +614,11 @@ export class SupplierNotesService {
       }
 
       // 6. Insertar cabecera de la nota
+      const rawNoteDate = data.noteDate ? new Date(data.noteDate) : new Date();
+      const mysqlNoteDate = Number.isNaN(rawNoteDate.getTime())
+        ? new Date().toISOString().slice(0, 19).replace('T', ' ')
+        : rawNoteDate.toISOString().slice(0, 19).replace('T', ' ');
+
       await conn.query(
         `INSERT INTO supplier_notes (
           id, company_id, branch_id, supplier_id, user_id, warehouse_id,
@@ -632,7 +637,7 @@ export class SupplierNotesService {
           data.type,
           noteNumber,
           data.controlNumber ? data.controlNumber.trim() : null,
-          data.noteDate || new Date().toISOString(),
+          mysqlNoteDate,
           data.currency || 'USD',
           data.exchangeRate || 1.0,
           calculatedSubtotal,

@@ -312,6 +312,12 @@ export const QuotationsView: React.FC = () => {
   );
   const [currency, setCurrency] = useState<"USD" | "VES">("USD");
   const [exchangeRate, setExchangeRate] = useState(rate);
+
+  useEffect(() => {
+    if (rate > 0) {
+      setExchangeRate(rate);
+    }
+  }, [rate]);
   const [notes, setNotes] = useState("");
   const [quotationItems, setQuotationItems] = useState<NewQuotationItem[]>([]);
 
@@ -1607,7 +1613,7 @@ export const QuotationsView: React.FC = () => {
                     <input
                       type="number"
                       step="0.01"
-                      value={formatExchangeRate(exchangeRate, 2)}
+                      value={Number.isFinite(exchangeRate) ? exchangeRate : ""}
                       onChange={(e) => setExchangeRate(Number(e.target.value))}
                       className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 text-right focus:outline-none focus:ring-2 focus:ring-sky-500"
                     />

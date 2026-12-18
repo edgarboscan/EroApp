@@ -156,7 +156,7 @@ export function analyzeRif(rawRif: string): RifAnalysisResult {
     isPersonNatural: false,
     isResident: true,
     personType: 'JURIDICA',
-    seniatPortalUrl: `https://contribuyente.seniat.gob.ve/BuscaRif/BuscaRif.jsp?p_rif=${clean}`,
+    seniatPortalUrl: `https://www.seniat.gob.ve/consultas/rif`,
   };
 
   if (!clean || clean.length < 2) return defaultRes;
@@ -231,7 +231,7 @@ export function analyzeRif(rawRif: string): RifAnalysisResult {
     isPersonNatural,
     isResident,
     personType,
-    seniatPortalUrl: `https://contribuyente.seniat.gob.ve/BuscaRif/BuscaRif.jsp?p_rif=${padded10}`,
+    seniatPortalUrl: `https://www.seniat.gob.ve/consultas/rif`,
   };
 }
 

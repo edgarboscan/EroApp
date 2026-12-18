@@ -79,6 +79,12 @@ export const PayablePaymentView: React.FC = () => {
   const [exchangeRate, setExchangeRate] = useState<number>(
       currentBcvRate || 75.5,
     );
+
+  useEffect(() => {
+    if (currentBcvRate > 0) {
+      setExchangeRate(currentBcvRate);
+    }
+  }, [currentBcvRate]);
   const [amount, setAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<string>("TRANSFER_VES");
   const [referenceNumber, setReferenceNumber] = useState("");

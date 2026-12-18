@@ -123,6 +123,12 @@ export const JournalEntriesView: React.FC = () => {
   const [exchangeRate, setExchangeRate] = useState<number>(
     currentBcvRate || 75.5,
   );
+
+  useEffect(() => {
+    if (currentBcvRate > 0) {
+      setExchangeRate(currentBcvRate);
+    }
+  }, [currentBcvRate]);
   const [lines, setLines] = useState<NewEntryLine[]>([
     {
       id: "1",

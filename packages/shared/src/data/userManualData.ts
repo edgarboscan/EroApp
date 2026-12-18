@@ -256,6 +256,37 @@ export const USER_GUIDES: GuideItem[] = [
     ],
   },
   {
+    id: 'supplier-credit-debit-notes',
+    category: 'Compras & Abastecimiento',
+    title: 'Notas de Crédito y Débito de Proveedores (Motivos, Campos y Retenciones no Descontadas)',
+    purpose: 'Documentar el uso completo de las Notas de Crédito (rebajas / saldos a favor) y Notas de Débito (recargos / aumentos de deuda) en Compras, detallando cada parte del formulario, cada motivo y el procedimiento para registrar una Nota de Crédito por retenciones emitidas después de pagar una factura.',
+    summary: 'Guía de campos, motivos de Crédito/Débito y paso a paso para Notas de Crédito con IVA Exento (0%) por retenciones no descontadas.',
+    steps: [
+      {
+        title: '1. Partes del Formulario de Nueva Nota (Crédito o Débito)',
+        description: '• Tipo de Nota: "Nota de Crédito" (rebaja la deuda o crea saldo a favor) o "Nota de Débito" (aumenta la deuda en CxP). • Proveedor y Factura Asociada: Permite vincular la nota a una factura específica del proveedor para trazabilidad fiscal y contable. • Motivo: Clasificación del ajuste (ver pasos 2 y 3). • N° Nota del Proveedor (Opcional): Número del documento emitido por el proveedor; si se deja vacío el sistema genera un correlativo automático. • N° Control SENIAT (Opcional): Número de control fiscal impreso en el documento del proveedor. • Almacén para Descargo de Inventario: Almacén del cual saldrá la mercancía si se activa la devolución física. • Aplicar automáticamente a la cuenta por pagar: Si la factura aún tiene saldo pendiente, descuenta el monto directamente de esa CxP; si está desmarcada (o la factura ya está pagada), queda como saldo a favor para futuras facturas. • Descripción / Justificación: Explicación obligatoria del motivo del documento. • Renglones de la Nota: Incluyen Concepto/Producto, Cantidad, Costo Unitario, Alícuota de IVA editable (Exento 0%, 8%, 16% o 31%), Subtotal y la casilla "Descargar de Inventario" (solo en Notas de Crédito).',
+      },
+      {
+        title: '2. Motivos de las Notas de Crédito (Reducen deuda o generan saldo a favor)',
+        description: '• Devolución de Mercancía (RETURN): Se usa cuando se devuelven físicamente productos dañados, vencidos o incorrectos al proveedor. Permite marcar "Descargar de Inventario" para rebajar el stock y registrar la salida en Kardex. • Descuento / Bonificación (DISCOUNT): Rebajas comerciales, descuentos por pronto pago o bonificaciones posteriores a la factura; normalmente no mueven inventario. • Corrección de Precio Facturado (PRICE_CORRECTION): Cuando el proveedor facturó un precio unitario mayor al acordado en la orden de compra y reconoce la diferencia. • Otro Concepto de Crédito (OTHER): Ajustes financieros, diferencias administrativas o saldos a favor por retenciones de IVA/ISLR que no fueron descontadas al pagar la factura.',
+      },
+      {
+        title: '3. Motivos de las Notas de Débito (Aumentan la deuda en CxP)',
+        description: '• Flete o Recargo de Transporte (FREIGHT_SURCHARGE): Cargos adicionales por transporte, acarreo o entrega cobrados después de emitir la factura original. • Intereses o Gastos de Cobranza (LATE_FEE): Intereses moratorios, recargos por pago fuera de fecha o comisiones financieras cargadas por el proveedor. • Ajuste por Mayor Precio (PRICE_CORRECTION): Cuando la factura inicial se emitió con un precio inferior al acordado y el proveedor cobra la diferencia. • Otro Concepto de Débito (OTHER): Cualquier otro cargo administrativo o financiero que incremente el saldo por pagar al proveedor.',
+      },
+      {
+        title: '4. Caso Especial: Nota de Crédito por Retención IVA/ISLR No Descontada en el Pago',
+        description: 'Cuando una factura ya fue pagada completa (estado PAID) antes de emitir la retención en "Tributos SENIAT → Retenciones", siga estos pasos: (1) Entre a "Compras & Abastecimiento → Notas Crédito / Débito" y cree una Nota de Crédito. (2) Seleccione el Proveedor y la Factura asociada. (3) En Motivo seleccione "Otro Concepto de Crédito". (4) Desmarque "Aplicar automáticamente a la cuenta por pagar" para que el monto quede como saldo a favor. (5) En Descripción indique el número de comprobante (ej. "Saldo a favor por Retención IVA 75% Comp. XXXXXXXXXX no descontada en FACT-XXXXX"). (6) En los renglones agregue Cantidad 1, Costo Unitario igual al monto retenido, seleccione Alícuota IVA "Exento (0%)" y deje desmarcada la casilla "Descargar de Inventario". (7) Guarde la nota; cuando llegue la próxima factura de ese proveedor, use el botón "Aplicar" para descontar ese saldo a favor de la nueva CxP.',
+        tip: 'Es fundamental seleccionar "Exento (0%)" en la alícuota de IVA porque una retención no descontada es un ajuste financiero y no debe generar un nuevo IVA.',
+      },
+    ],
+    rules: [
+      'Antes de pagar una factura a crédito en CxP/Tesorería, emita primero las retenciones en "Tributos SENIAT → Retenciones" para evitar tener que registrar saldos a favor posteriores.',
+      'Solo marque "Descargar de Inventario" en Notas de Crédito por devolución física real de mercancía; en ajustes de precio, descuentos o retenciones debe permanecer desmarcada.',
+      'Use la alícuota "Exento (0%)" para cualquier ajuste puramente financiero como saldos a favor por retenciones de IVA o ISLR.',
+    ],
+  },
+  {
     id: 'treasury-payments-banks',
     category: 'Tesorería & Bancos',
     title: 'Cuentas Bancarias, Ejecución de Pagos a Proveedores y Conciliación',

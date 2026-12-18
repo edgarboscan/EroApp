@@ -1026,11 +1026,10 @@ export const CustomersView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    const full = `${formData.docType}${formData.docNumber}`.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
                     window.open(
-                      `https://contribuyente.seniat.gob.ve/BuscaRif/BuscaRif.jsp?p_rif=${full}`,
+                      "https://www.seniat.gob.ve/consultas/rif",
                       "_blank",
-                      "width=780,height=580,scrollbars=yes"
+                      "width=860,height=640,scrollbars=yes"
                     );
                   }}
                   disabled={!formData.docNumber.trim()}

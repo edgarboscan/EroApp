@@ -19,9 +19,27 @@ import {
   Send,
   ShieldAlert,
   Plus,
+  History,
+  Loader2,
 } from 'lucide-react';
-import { formatMoneyUSD } from '../../utils/formatters';
+import { formatMoneyUSD, formatMoneyVES } from '../../utils/formatters';
+import { Modal } from '../../components/ui/Modal';
+import { PdfViewerModal } from '../../components/ui/PdfViewerModal';
 import { SupplierExpenseInvoiceModal } from './SupplierExpenseInvoiceModal';
+
+interface PayablePaymentRow {
+  id: string;
+  receiptNumber: string;
+  date: string | null;
+  method: string;
+  referenceNumber: string | null;
+  amountUSD: number;
+  amountVES: number;
+  exchangeRate: number;
+  bankName: string | null;
+  registeredByName: string | null;
+  notes: string | null;
+}
 
 interface AgingItem {
   payableId: string;
@@ -58,6 +76,49 @@ export const PayablesAgingView: React.FC = () => {
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [items, setItems] = useState<AgingItem[]>([]);
+  const [paymentsModal, setPaymentsModal] = useState<{
+    isOpen: boolean;
+    loading: boolean;
+    item: AgingItem | null;
+    payments: PayablePaymentRow[];
+  }>({
+    isOpen: false,
+    loading: false,
+    item: null,
+    payments: [],
+  });
+  const [pdfModal, setPdfModal] = useState<{
+    isOpen: boolean;
+    endpoint: string | null;
+    title: string;
+    filename?: string;
+  }>({
+    isOpen: false,
+    endpoint: null,
+    title: '',
+  });
+
+  const handleViewPayments = async (item: AgingItem) => {
+    setPaymentsModal({ isOpen: true, loading: true, item, payments: [] });
+    try {
+      const res = await fetch(`/api/payables/${item.payableId}/payments`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || 'Error al consultar los pagos de la factura');
+      }
+      setPaymentsModal({
+        isOpen: true,
+        loading: false,
+        item,
+        payments: Array.isArray(json.data?.payments) ? json.data.payments : [],
+      });
+    } catch (err: any) {
+      toast.error(err.message || 'No se pudieron cargar los pagos de la factura');
+      setPaymentsModal((prev) => ({ ...prev, loading: false }));
+    }
+  };
   const [totals, setTotals] = useState({
     current: 0,
     days1_30: 0,
@@ -439,6 +500,16 @@ export const PayablesAgingView: React.FC = () => {
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleViewPayments(item)}
+                          className="h-7 text-xs px-2 focus-visible:ring-2"
+                          title="Ver pagos y abonos realizados a esta factura"
+                        >
+                          <History className="w-3.5 h-3.5 mr-1 text-neutral-600 dark:text-neutral-300" />
+                          Pagos
+                        </Button>
                         {canPay ? (
                           <>
                             {!item.isVerified && (
@@ -500,6 +571,145 @@ export const PayablesAgingView: React.FC = () => {
         isOpen={showInvoiceModal}
         onClose={() => setShowInvoiceModal(false)}
         onSuccess={fetchAging}
+      />
+
+      <Modal
+        isOpen={paymentsModal.isOpen}
+        onClose={() => setPaymentsModal((prev) => ({ ...prev, isOpen: false }))}
+        title={`Pagos Realizados — ${paymentsModal.item?.invoiceNumber || ''}`}
+        subtitle={
+          paymentsModal.item
+            ? `${paymentsModal.item.supplierName} (${paymentsModal.item.supplierRif})`
+            : undefined
+        }
+        size="4xl"
+        footer={
+          <div className="flex justify-end w-full">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPaymentsModal((prev) => ({ ...prev, isOpen: false }))}
+              className="rounded-lg text-xs"
+            >
+              Cerrar
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4 text-xs">
+          {paymentsModal.item && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50">
+                <span className="text-[11px] text-neutral-500 block">Total Factura</span>
+                <span className="text-sm font-bold font-mono text-neutral-900 dark:text-neutral-100">
+                  {formatMoneyUSD(paymentsModal.item.amountTotal)}
+                </span>
+              </div>
+              <div className="p-3 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30">
+                <span className="text-[11px] text-emerald-700 dark:text-emerald-400 block">Total Pagado</span>
+                <span className="text-sm font-bold font-mono text-emerald-700 dark:text-emerald-400">
+                  {formatMoneyUSD(paymentsModal.item.amountPaid)}
+                </span>
+              </div>
+              <div className="p-3 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/30">
+                <span className="text-[11px] text-rose-700 dark:text-rose-400 block">Saldo Pendiente</span>
+                <span className="text-sm font-bold font-mono text-rose-700 dark:text-rose-400">
+                  {formatMoneyUSD(paymentsModal.item.amountBalance)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
+            <div className="overflow-x-auto max-h-80 overflow-y-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="sticky top-0 bg-neutral-100 dark:bg-neutral-800 text-[11px] uppercase text-neutral-600 dark:text-neutral-300">
+                  <tr>
+                    <th className="py-2.5 px-3">Recibo</th>
+                    <th className="py-2.5 px-3">Fecha</th>
+                    <th className="py-2.5 px-3">Método / Banco</th>
+                    <th className="py-2.5 px-3">Referencia</th>
+                    <th className="py-2.5 px-3 text-right">Monto USD</th>
+                    <th className="py-2.5 px-3 text-right">Monto VES</th>
+                    <th className="py-2.5 px-3">Usuario</th>
+                    <th className="py-2.5 px-3 text-center">PDF</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
+                  {paymentsModal.loading ? (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-neutral-500">
+                        <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
+                        Cargando pagos registrados...
+                      </td>
+                    </tr>
+                  ) : paymentsModal.payments.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-neutral-500 dark:text-neutral-400">
+                        No se han registrado pagos en Tesorería/CxP para esta factura.
+                      </td>
+                    </tr>
+                  ) : (
+                    paymentsModal.payments.map((p) => (
+                      <tr key={p.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
+                        <td className="py-2.5 px-3 font-mono font-semibold text-neutral-900 dark:text-neutral-100 whitespace-nowrap">
+                          {p.receiptNumber}
+                        </td>
+                        <td className="py-2.5 px-3 text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
+                          {p.date ? new Date(p.date).toLocaleString('es-VE') : '-'}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-medium text-neutral-800 dark:text-neutral-200">{p.method}</div>
+                          {p.bankName && (
+                            <div className="text-[11px] text-neutral-500">{p.bankName}</div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
+                          {p.referenceNumber || '-'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                          {formatMoneyUSD(p.amountUSD)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
+                          {formatMoneyVES(p.amountVES)}
+                        </td>
+                        <td className="py-2.5 px-3 text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
+                          {p.registeredByName || '-'}
+                        </td>
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setPdfModal({
+                                isOpen: true,
+                                endpoint: `/api/payables/payments/${p.id}/pdf`,
+                                title: `Comprobante de Pago ${p.receiptNumber}`,
+                                filename: `recibo_pago_${p.receiptNumber}.pdf`,
+                              })
+                            }
+                            className="h-7 px-2 text-[11px] rounded-lg focus-visible:ring-2"
+                          >
+                            <FileText className="w-3.5 h-3.5 mr-1 text-sky-600" />
+                            PDF
+                          </Button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      <PdfViewerModal
+        isOpen={pdfModal.isOpen}
+        onClose={() => setPdfModal((prev) => ({ ...prev, isOpen: false }))}
+        title={pdfModal.title}
+        endpoint={pdfModal.endpoint}
+        filename={pdfModal.filename}
       />
     </div>
   );

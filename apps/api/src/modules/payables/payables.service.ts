@@ -651,4 +651,60 @@ export class PayablesService {
       exchangeRate: Number(row.exchange_rate || 1),
     };
   }
+
+  /**
+   * Lista los pagos / abonos registrados a una cuenta por pagar específica
+   */
+  static async getPaymentsByPayableId(companyId: string, payableId: string) {
+    const payableRows = await query<any>(
+      `SELECT p.id, p.invoice_id, pi.invoice_number, p.amount_total, p.amount_paid, p.amount_balance
+       FROM payables p
+       INNER JOIN branches b ON p.branch_id = b.id
+       LEFT JOIN purchase_invoices pi ON p.invoice_id = pi.id
+       WHERE p.id = ? AND b.company_id = ?
+       LIMIT 1`,
+      [payableId, companyId]
+    );
+
+    if (payableRows.length === 0) {
+      throw new Error('Cuenta por pagar no encontrada');
+    }
+
+    const payable = payableRows[0];
+
+    const rows = await query<any>(
+      `SELECT pp.id, pp.payable_id, pp.invoice_id, pp.method, pp.reference_number,
+              pp.amount_usd, pp.amount_ves, pp.exchange_rate, pp.notes, pp.created_at,
+              COALESCE(bnk.name, ba.description, 'Tesorería') as bank_name,
+              u.full_name as registered_by_name
+       FROM purchase_payments pp
+       LEFT JOIN bank_accounts ba ON pp.bank_account_id = ba.id
+       LEFT JOIN banks bnk ON ba.bank_id = bnk.id
+       LEFT JOIN users u ON pp.user_id = u.id
+       WHERE pp.payable_id = ? OR (? IS NOT NULL AND pp.invoice_id = ?)
+       ORDER BY pp.created_at DESC`,
+      [payable.id, payable.invoice_id || null, payable.invoice_id || null]
+    );
+
+    return {
+      payableId: payable.id,
+      invoiceNumber: payable.invoice_number || null,
+      amountTotal: Number(payable.amount_total || 0),
+      amountPaid: Number(payable.amount_paid || 0),
+      amountBalance: Number(payable.amount_balance || 0),
+      payments: rows.map((r) => ({
+        id: r.id,
+        receiptNumber: `PAG-${String(r.id).slice(0, 8).toUpperCase()}`,
+        date: r.created_at ? new Date(r.created_at).toISOString() : null,
+        method: r.method || 'PAYMENT',
+        referenceNumber: r.reference_number || null,
+        amountUSD: Number(r.amount_usd || 0),
+        amountVES: Number(r.amount_ves || 0),
+        exchangeRate: Number(r.exchange_rate || 1),
+        bankName: r.bank_name || null,
+        registeredByName: r.registered_by_name || null,
+        notes: r.notes || null,
+      })),
+    };
+  }
 }

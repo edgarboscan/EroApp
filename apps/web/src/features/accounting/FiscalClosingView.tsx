@@ -58,6 +58,12 @@ export const FiscalClosingView: React.FC = () => {
   // Simulación de Diferencia en Cambio
   const [exchangeDiffResult, setExchangeDiffResult] = useState<any | null>(null);
   const [rateForDiff, setRateForDiff] = useState<number>(currentBcvRate || 75.5);
+
+  useEffect(() => {
+    if (currentBcvRate > 0) {
+      setRateForDiff(currentBcvRate);
+    }
+  }, [currentBcvRate]);
   const [isCalculatingDiff, setIsCalculatingDiff] = useState(false);
 
   // Simulación de Ajuste por Inflación

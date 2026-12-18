@@ -109,6 +109,8 @@ export const SupplierNotesView: React.FC = () => {
   const [selectedInvoiceItems, setSelectedInvoiceItems] = useState<any[]>([]);
   const [isProductSearchOpen, setIsProductSearchOpen] = useState(false);
   const [activeSearchRowIdx, setActiveSearchRowIdx] = useState<number | null>(null);
+  const [isInvoiceSearchOpen, setIsInvoiceSearchOpen] = useState(false);
+  const [invoiceSearchTerm, setInvoiceSearchTerm] = useState('');
 
   // Cargar catálogo de productos para el select y el buscador
   useEffect(() => {
@@ -275,7 +277,7 @@ export const SupplierNotesView: React.FC = () => {
               description: it.productName || it.sku || 'Producto facturado',
               quantity: it.availableQuantity > 0 ? it.availableQuantity : 1,
               unitCost: it.unitCost || 0,
-              taxRate: it.taxRate || 16.0,
+              taxRate: it.taxRate !== undefined && it.taxRate !== null ? Number(it.taxRate) : 16.0,
               returnFromInventory: formReasonType === 'RETURN',
               invoicedQuantity: it.invoicedQuantity,
               availableQuantity: it.availableQuantity,
@@ -395,7 +397,7 @@ export const SupplierNotesView: React.FC = () => {
           productId: invItem.productId,
           description: invItem.productName || invItem.sku || next[idx].description,
           unitCost: Number(invItem.unitCost || 0),
-          taxRate: Number(invItem.taxRate || 16.0),
+          taxRate: invItem.taxRate !== undefined && invItem.taxRate !== null ? Number(invItem.taxRate) : 16.0,
           quantity: invItem.availableQuantity > 0 ? Number(invItem.availableQuantity) : next[idx].quantity,
           invoicedQuantity: invItem.invoicedQuantity,
           availableQuantity: invItem.availableQuantity,
@@ -1114,7 +1116,7 @@ export const SupplierNotesView: React.FC = () => {
         onClose={() => setIsCreateModalOpen(false)}
         title="Registrar Nota de Proveedor"
         subtitle="Emisión de Nota de Crédito o Débito con impacto en inventario y Cuentas por Pagar"
-        size="4xl"
+        size="5xl"
         footer={
           <div className="flex items-center justify-between w-full">
             <div className="text-xs">
@@ -1210,20 +1212,38 @@ export const SupplierNotesView: React.FC = () => {
               <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 Factura de Compra Afectada (Opcional)
               </label>
-              <SearchableSelect
-                value={selectedInvoiceId}
-                onChange={(e) => handleSelectInvoice(e.target.value)}
-                disabled={!formSupplierId}
-                className="w-full px-3 py-2 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 disabled:opacity-50"
-              >
-                <option value="">-- Sin Factura Afectada / Ajuste Directo --</option>
-                {supplierInvoices.map((inv) => (
-                  <option key={inv.id} value={inv.id}>
-                    Factura: {inv.invoiceNumber} ({inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString() : ''}) - Total: ${inv.totalAmount.toFixed(2)}
-                    {typeof inv.payableBalance === 'number' ? ` | Saldo CxP: $${inv.payableBalance.toFixed(2)}` : ''}
-                  </option>
-                ))}
-              </SearchableSelect>
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1 min-w-0">
+                  <SearchableSelect
+                    value={selectedInvoiceId}
+                    onChange={(e) => handleSelectInvoice(e.target.value)}
+                    disabled={!formSupplierId}
+                    className="w-full px-3 py-2 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 disabled:opacity-50"
+                  >
+                    <option value="">-- Sin Factura Afectada / Ajuste Directo --</option>
+                    {supplierInvoices.map((inv) => (
+                      <option key={inv.id} value={inv.id}>
+                        Factura: {inv.invoiceNumber} ({inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString() : ''}) - Total: ${inv.totalAmount.toFixed(2)}
+                        {typeof inv.payableBalance === 'number' ? ` | Saldo CxP: $${inv.payableBalance.toFixed(2)}` : ''}
+                      </option>
+                    ))}
+                  </SearchableSelect>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!formSupplierId}
+                  onClick={() => {
+                    setInvoiceSearchTerm('');
+                    setIsInvoiceSearchOpen(true);
+                  }}
+                  title="Abrir buscador de facturas del proveedor"
+                  className="h-[34px] px-2.5 text-xs rounded-lg shrink-0 focus-visible:ring-2"
+                >
+                  <Search className="w-3.5 h-3.5 mr-1" />
+                  Buscar
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -1456,10 +1476,18 @@ export const SupplierNotesView: React.FC = () => {
                       </td>
 
                       <td className="py-2 px-3 text-center">
-                        <div className="flex flex-col items-center">
-                          <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-200">
-                            {it.taxRate > 0 ? `${it.taxRate}%` : 'Exento'}
-                          </span>
+                        <div className="flex flex-col items-center gap-0.5">
+                          <select
+                            aria-label="Alícuota de IVA"
+                            value={it.taxRate}
+                            onChange={(e) => handleItemChange(idx, 'taxRate', Number(e.target.value))}
+                            className="px-1.5 py-1 text-[11px] font-mono font-semibold border border-neutral-300 dark:border-neutral-700 rounded bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                          >
+                            <option value={0}>Exento (0%)</option>
+                            <option value={8}>8%</option>
+                            <option value={16}>16%</option>
+                            <option value={31}>31%</option>
+                          </select>
                           {it.taxRate > 0 && (
                             <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono">
                               +{formatMoneyUSD((it.quantity * it.unitCost * it.taxRate) / 100)}
@@ -1826,6 +1854,139 @@ export const SupplierNotesView: React.FC = () => {
             />
           </div>
         </form>
+      </Modal>
+
+      {/* MODAL: BUSCADOR DE FACTURAS DE COMPRA DEL PROVEEDOR */}
+      <Modal
+        isOpen={isInvoiceSearchOpen}
+        onClose={() => setIsInvoiceSearchOpen(false)}
+        title={`Buscador de Facturas (${formType === 'CREDIT' ? 'Nota de Crédito' : 'Nota de Débito'})`}
+        subtitle="Filtre por número de factura, control SENIAT, fecha o monto"
+        size="2xl"
+        footer={
+          <div className="flex justify-between items-center w-full">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                handleSelectInvoice('');
+                setIsInvoiceSearchOpen(false);
+              }}
+              className="rounded-lg text-xs"
+            >
+              Sin Factura Afectada
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsInvoiceSearchOpen(false)}
+              className="rounded-lg text-xs"
+            >
+              Cerrar
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div className="relative">
+            <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              autoFocus
+              value={invoiceSearchTerm}
+              onChange={(e) => setInvoiceSearchTerm(e.target.value)}
+              placeholder="Buscar por N° factura, N° control, fecha o monto..."
+              className="w-full pl-9 pr-3 py-2 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+
+          <div className="border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
+            <div className="max-h-72 overflow-y-auto overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="sticky top-0 bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 text-[11px] uppercase">
+                  <tr>
+                    <th className="py-2 px-3">Factura</th>
+                    <th className="py-2 px-3">Control</th>
+                    <th className="py-2 px-3">Fecha</th>
+                    <th className="py-2 px-3 text-right">Total</th>
+                    <th className="py-2 px-3 text-right">Saldo CxP</th>
+                    <th className="py-2 px-3 text-center">Acción</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
+                  {(() => {
+                    const q = invoiceSearchTerm.trim().toLowerCase();
+                    const matches = supplierInvoices.filter((inv) => {
+                      if (!q) return true;
+                      const dateStr = inv.invoiceDate
+                        ? new Date(inv.invoiceDate).toLocaleDateString()
+                        : '';
+                      return (
+                        String(inv.invoiceNumber || '').toLowerCase().includes(q) ||
+                        String(inv.controlNumber || '').toLowerCase().includes(q) ||
+                        dateStr.toLowerCase().includes(q) ||
+                        String(inv.totalAmount ?? '').toLowerCase().includes(q)
+                      );
+                    });
+                    if (matches.length === 0) {
+                      return (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="py-8 px-4 text-center text-neutral-500 dark:text-neutral-400"
+                          >
+                            {supplierInvoices.length === 0
+                              ? 'Este proveedor no tiene facturas de compra registradas.'
+                              : 'No se encontraron facturas que coincidan con la búsqueda.'}
+                          </td>
+                        </tr>
+                      );
+                    }
+                    return matches.map((inv) => (
+                      <tr
+                        key={inv.id}
+                        className="hover:bg-sky-50/50 dark:hover:bg-sky-950/20"
+                      >
+                        <td className="py-2 px-3 font-mono font-semibold text-neutral-900 dark:text-neutral-100 whitespace-nowrap">
+                          {inv.invoiceNumber}
+                        </td>
+                        <td className="py-2 px-3 font-mono text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
+                          {inv.controlNumber || '-'}
+                        </td>
+                        <td className="py-2 px-3 text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
+                          {inv.invoiceDate
+                            ? new Date(inv.invoiceDate).toLocaleDateString()
+                            : '-'}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-semibold text-neutral-900 dark:text-neutral-100 whitespace-nowrap">
+                          {formatMoneyUSD(inv.totalAmount)}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
+                          {typeof inv.payableBalance === 'number'
+                            ? formatMoneyUSD(inv.payableBalance)
+                            : '-'}
+                        </td>
+                        <td className="py-2 px-3 text-center whitespace-nowrap">
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              handleSelectInvoice(inv.id);
+                              setIsInvoiceSearchOpen(false);
+                            }}
+                            className="h-7 px-2.5 text-[11px] rounded-lg focus-visible:ring-2"
+                          >
+                            Seleccionar
+                          </Button>
+                        </td>
+                      </tr>
+                    ));
+                  })()}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </Modal>
 
       {/* MODAL: BUSCADOR DE PRODUCTOS EN CATÁLOGO */}

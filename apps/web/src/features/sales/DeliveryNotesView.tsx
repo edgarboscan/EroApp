@@ -234,6 +234,11 @@ export const DeliveryNotesView: React.FC = () => {
   const [exchangeRate, setExchangeRate] = useState<number>(
     currentBcvRate || 75.5,
   );
+  useEffect(() => {
+    if (currentBcvRate > 0) {
+      setExchangeRate(currentBcvRate);
+    }
+  }, [currentBcvRate]);
   const [deliveryNotesText, setDeliveryNotesText] = useState("");
   const [deliveryItems, setDeliveryItems] = useState<NewDeliveryItem[]>([]);
 

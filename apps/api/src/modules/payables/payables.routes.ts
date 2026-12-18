@@ -22,6 +22,18 @@ payablesRouter.get('/', authenticate, authorize('payables', 'read'), async (c) =
   return c.json({ success: true, data });
 });
 
+// GET /api/payables/:id/payments - Listar pagos / abonos de una cuenta por pagar
+payablesRouter.get('/:id/payments', authenticate, authorize('payables', 'read'), async (c) => {
+  const user = c.get('user');
+  const payableId = c.req.param('id')!;
+  try {
+    const data = await PayablesService.getPaymentsByPayableId(user.companyId, payableId);
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'PAYABLE_PAYMENTS_FETCH_FAILED', message: error.message } }, 404);
+  }
+});
+
 // PATCH /api/payables/:id/verify - Marcar cuenta por pagar como verificada para tesorería
 payablesRouter.patch('/:id/verify', authenticate, authorize(['payables.update', 'payables.read']), async (c) => {
   const user = c.get('user');

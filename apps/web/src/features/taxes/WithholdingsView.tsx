@@ -842,7 +842,7 @@ export const WithholdingsView: React.FC = () => {
         onClose={() => setShowEmitModal(false)}
         title="Emitir Comprobante de Retención"
         description="Generación legal según providencias SENIAT"
-        size="xl"
+        size="3xl"
         footer={
           <div className="flex justify-end gap-2">
             <Button

@@ -126,6 +126,12 @@ export const PurchaseOrdersView: React.FC = () => {
   const [expectedDate, setExpectedDate] = useState("");
   const [currency, setCurrency] = useState<"USD" | "VES">("USD");
   const [exchangeRate, setExchangeRate] = useState(rate);
+
+  useEffect(() => {
+    if (rate > 0 && !isCreateOpen) {
+      setExchangeRate(rate);
+    }
+  }, [rate, isCreateOpen]);
   const [orderNotes, setOrderNotes] = useState("");
   const [orderItems, setOrderItems] = useState<NewOrderItem[]>([]);
   const [autoConfirmOnCreate, setAutoConfirmOnCreate] = useState(true);
@@ -868,7 +874,7 @@ export const PurchaseOrdersView: React.FC = () => {
               <input
                 type="number"
                 step="0.01"
-                value={formatExchangeRate(exchangeRate, 2)}
+                value={Number.isFinite(exchangeRate) ? exchangeRate : ""}
                 onChange={(e) => setExchangeRate(Number(e.target.value))}
                 className="w-full text-xs bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-sky-500 text-right"
               />

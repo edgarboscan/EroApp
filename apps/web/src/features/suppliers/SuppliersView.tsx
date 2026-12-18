@@ -105,7 +105,7 @@ interface SupplierProduct {
 
 interface HistoryItem {
   id: string;
-  type: "PURCHASE_ORDER" | "GOODS_RECEIPT" | "PURCHASE_INVOICE" | "PAYMENT";
+  type: "PURCHASE_ORDER" | "GOODS_RECEIPT" | "PURCHASE_INVOICE" | "PAYMENT" | "CREDIT_NOTE" | "DEBIT_NOTE";
   reference: string;
   date: string;
   totalAmount: number;
@@ -1456,13 +1456,10 @@ export const SuppliersView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        const clean = formData.rif
-                          .replace(/[^A-Za-z0-9]/g, "")
-                          .toUpperCase();
                         window.open(
-                          `https://contribuyente.seniat.gob.ve/BuscaRif/BuscaRif.jsp?p_rif=${clean}`,
+                          "https://www.seniat.gob.ve/consultas/rif",
                           "_blank",
-                          "width=780,height=580,scrollbars=yes",
+                          "width=860,height=640,scrollbars=yes",
                         );
                       }}
                       disabled={!formData.rif.trim()}
@@ -2481,6 +2478,8 @@ export const SuppliersView: React.FC = () => {
                     const isPayment = item.type === "PAYMENT";
                     const isReceipt = item.type === "GOODS_RECEIPT";
                     const isOrder = item.type === "PURCHASE_ORDER";
+                    const isCreditNote = item.type === "CREDIT_NOTE";
+                    const isDebitNote = item.type === "DEBIT_NOTE";
 
                     return (
                       <tr
@@ -2501,6 +2500,12 @@ export const SuppliersView: React.FC = () => {
                             {isOrder && (
                               <Receipt className="w-4 h-4 text-amber-600 flex-shrink-0" />
                             )}
+                            {isCreditNote && (
+                              <Receipt className="w-4 h-4 text-teal-600 flex-shrink-0" />
+                            )}
+                            {isDebitNote && (
+                              <Receipt className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                            )}
                             <div>
                               <div className="font-semibold text-neutral-900 dark:text-neutral-100">
                                 {isInvoice && `Factura: ${item.reference}`}
@@ -2508,12 +2513,16 @@ export const SuppliersView: React.FC = () => {
                                   `Pago Ref: ${item.reference || "S/Ref"}`}
                                 {isReceipt && `Recepción: ${item.reference}`}
                                 {isOrder && `Orden: ${item.reference}`}
+                                {isCreditNote && `NC: ${item.reference}`}
+                                {isDebitNote && `ND: ${item.reference}`}
                               </div>
                               <div className="text-[11px] text-neutral-500">
                                 {isInvoice && "Factura de Compra"}
                                 {isPayment && "Abono / Pago Realizado"}
                                 {isReceipt && "Entrada de Almacén"}
                                 {isOrder && "Orden de Compra"}
+                                {isCreditNote && "Nota de Crédito"}
+                                {isDebitNote && "Nota de Débito"}
                               </div>
                             </div>
                           </div>
