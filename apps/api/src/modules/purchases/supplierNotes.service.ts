@@ -1,4 +1,5 @@
 import { query, withTransaction } from '../../db';
+import { toMysqlDateTime } from '../../db/datetime';
 import {
   CreateSupplierNoteInput,
   ApplySupplierCreditNoteInput,
@@ -614,10 +615,7 @@ export class SupplierNotesService {
       }
 
       // 6. Insertar cabecera de la nota
-      const rawNoteDate = data.noteDate ? new Date(data.noteDate) : new Date();
-      const mysqlNoteDate = Number.isNaN(rawNoteDate.getTime())
-        ? new Date().toISOString().slice(0, 19).replace('T', ' ')
-        : rawNoteDate.toISOString().slice(0, 19).replace('T', ' ');
+      const mysqlNoteDate = toMysqlDateTime(data.noteDate);
 
       await conn.query(
         `INSERT INTO supplier_notes (

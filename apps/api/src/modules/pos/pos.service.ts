@@ -1858,6 +1858,82 @@ export class POSService {
   }
 
   /**
+   * Reimprime únicamente el Documento No Fiscal (Comprobante de Delivery o Pickup)
+   * sin volver a tocar la factura fiscal ya emitida.
+   */
+  static async reprintFulfillmentNonFiscal(companyId: string, invoiceId: string) {
+    await this.ensureFiscalInvoiceColumns();
+    await this.ensureCashRegisterColumns();
+
+    const rows = await query<any>(
+      `SELECT si.*, c.name as customer_name, c.doc_type, c.doc_number,
+              cr.fiscal_printer_brand, cr.fiscal_printer_connection, cr.fiscal_printer_port,
+              cr.fiscal_printer_baud_rate, cr.fiscal_printer_bridge_url
+       FROM sales_invoices si
+       INNER JOIN branches b ON si.branch_id = b.id
+       LEFT JOIN customers c ON si.customer_id = c.id
+       LEFT JOIN cash_shifts cs ON si.shift_id = cs.id
+       LEFT JOIN cash_registers cr ON cs.cash_register_id = cr.id
+       WHERE si.id = ? AND b.company_id = ?
+       LIMIT 1`,
+      [invoiceId, companyId]
+    );
+
+    if (rows.length === 0) {
+      throw new Error('Factura no encontrada');
+    }
+
+    const inv = rows[0];
+    const fulfillmentType = (inv.fulfillment_type as 'IN_STORE' | 'PICKUP' | 'DELIVERY') || 'IN_STORE';
+    if (fulfillmentType !== 'DELIVERY' && fulfillmentType !== 'PICKUP') {
+      throw new Error('Esta factura no tiene información de Delivery o Pickup asociada.');
+    }
+
+    const lines = this.buildFulfillmentNonFiscalLines({
+      invoiceNumber: inv.invoice_number,
+      customerRif: inv.doc_number ? `${inv.doc_type || 'V'}-${inv.doc_number}` : 'V-00000000',
+      customerName: inv.customer_name || 'CONSUMIDOR FINAL',
+      exchangeRate: Number(inv.exchange_rate || 1),
+      fulfillmentType,
+      deliveryAddress: inv.delivery_address || null,
+      deliveryPhone: inv.delivery_phone || null,
+      deliveryDriverName: inv.delivery_driver_name || null,
+      deliveryNotes: inv.delivery_notes || null,
+      deliveryFeeMode: (inv.delivery_fee_mode as 'NONE' | 'INCLUDED_IN_INVOICE' | 'PAY_ON_DELIVERY') || 'NONE',
+      deliveryFeeUsd: Number(inv.delivery_fee_usd || 0),
+    });
+
+    const nonFiscal = this.buildTfhkaNonFiscalFrames(lines);
+    const targetDesc = await this.dispatchFiscalFrames(
+      {
+        brand: inv.fiscal_printer_brand || 'BIXOLON_HKA',
+        connection: inv.fiscal_printer_connection || 'SERIAL_COM',
+        port: inv.fiscal_printer_port || null,
+        baudRate: Number(inv.fiscal_printer_baud_rate || 9600),
+        bridgeUrl: inv.fiscal_printer_bridge_url || null,
+      },
+      nonFiscal.commands,
+      nonFiscal.frames,
+      {
+        documentType: `NON_FISCAL_${fulfillmentType}`,
+        invoiceNumber: inv.invoice_number,
+      }
+    );
+
+    const docLabel =
+      fulfillmentType === 'DELIVERY'
+        ? 'Documento No Fiscal (Comprobante de Delivery)'
+        : 'Documento No Fiscal (Comprobante de Pickup)';
+
+    return {
+      printed: true,
+      documentType: fulfillmentType,
+      commandsSent: nonFiscal.commands.length,
+      message: `Impreso en ${targetDesc}: ${docLabel} de ${inv.invoice_number}.`,
+    };
+  }
+
+  /**
    * Anula una factura fiscal que NO fue impresa, exigiendo autorización de supervisor y revirtiendo stock
    */
   static async annulUnprintedFiscalInvoice(

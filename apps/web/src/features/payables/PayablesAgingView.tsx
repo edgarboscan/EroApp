@@ -97,6 +97,40 @@ export const PayablesAgingView: React.FC = () => {
     endpoint: null,
     title: '',
   });
+  const [annullingPayment, setAnnullingPayment] = useState<PayablePaymentRow | null>(null);
+  const [annulPaymentReason, setAnnulPaymentReason] = useState('');
+  const [isAnnullingPayment, setIsAnnullingPayment] = useState(false);
+
+  const handleConfirmAnnulPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!annullingPayment || !annulPaymentReason.trim()) return;
+    setIsAnnullingPayment(true);
+    try {
+      const res = await fetch(`/api/payables/payments/${annullingPayment.id}/annul`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ reason: annulPaymentReason.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || 'Error al anular el pago');
+      }
+      toast.success(`Pago ${annullingPayment.receiptNumber} anulado y saldos restaurados.`);
+      setAnnullingPayment(null);
+      setAnnulPaymentReason('');
+      await fetchAging();
+      if (paymentsModal.item) {
+        await handleViewPayments(paymentsModal.item);
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'No se pudo anular el pago');
+    } finally {
+      setIsAnnullingPayment(false);
+    }
+  };
 
   const handleViewPayments = async (item: AgingItem) => {
     setPaymentsModal({ isOpen: true, loading: true, item, payments: [] });
@@ -677,22 +711,38 @@ export const PayablesAgingView: React.FC = () => {
                           {p.registeredByName || '-'}
                         </td>
                         <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setPdfModal({
-                                isOpen: true,
-                                endpoint: `/api/payables/payments/${p.id}/pdf`,
-                                title: `Comprobante de Pago ${p.receiptNumber}`,
-                                filename: `recibo_pago_${p.receiptNumber}.pdf`,
-                              })
-                            }
-                            className="h-7 px-2 text-[11px] rounded-lg focus-visible:ring-2"
-                          >
-                            <FileText className="w-3.5 h-3.5 mr-1 text-sky-600" />
-                            PDF
-                          </Button>
+                          <div className="flex items-center justify-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setPdfModal({
+                                  isOpen: true,
+                                  endpoint: `/api/payables/payments/${p.id}/pdf`,
+                                  title: `Comprobante de Pago ${p.receiptNumber}`,
+                                  filename: `recibo_pago_${p.receiptNumber}.pdf`,
+                                })
+                              }
+                              className="h-7 px-2 text-[11px] rounded-lg focus-visible:ring-2"
+                            >
+                              <FileText className="w-3.5 h-3.5 mr-1 text-sky-600" />
+                              PDF
+                            </Button>
+                            {canPay && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setAnnulPaymentReason('');
+                                  setAnnullingPayment(p);
+                                }}
+                                className="h-7 px-2 text-[11px] rounded-lg border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 focus-visible:ring-2"
+                                title="Anular este pago y restaurar saldo CxP y banco"
+                              >
+                                Anular
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -711,6 +761,53 @@ export const PayablesAgingView: React.FC = () => {
         endpoint={pdfModal.endpoint}
         filename={pdfModal.filename}
       />
+
+      <Modal
+        isOpen={Boolean(annullingPayment)}
+        onClose={() => setAnnullingPayment(null)}
+        title={`Anular Pago ${annullingPayment?.receiptNumber || ''}`}
+        subtitle="Esta acción revertirá el abono en CxP y reintegrará el monto al banco"
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAnnullingPayment(null)}
+              className="rounded-lg text-xs"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              form="annulPaymentForm"
+              disabled={isAnnullingPayment || !annulPaymentReason.trim()}
+              className="rounded-lg text-xs bg-red-600 hover:bg-red-700 text-white"
+            >
+              {isAnnullingPayment ? 'Anulando...' : 'Confirmar Reverso'}
+            </Button>
+          </div>
+        }
+      >
+        <form id="annulPaymentForm" onSubmit={handleConfirmAnnulPayment} className="space-y-3 text-xs">
+          <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200">
+            Monto a revertir: <strong className="font-mono">{formatMoneyUSD(annullingPayment?.amountUSD || 0)}</strong>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+              Motivo de la anulación *
+            </label>
+            <textarea
+              required
+              rows={3}
+              value={annulPaymentReason}
+              onChange={(e) => setAnnulPaymentReason(e.target.value)}
+              placeholder="Ej. Pago registrado antes de emitir la retención de IVA..."
+              className="w-full px-3 py-2 text-xs border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+            />
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

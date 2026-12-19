@@ -282,8 +282,10 @@ export const USER_GUIDES: GuideItem[] = [
     ],
     rules: [
       'Antes de pagar una factura a crédito en CxP/Tesorería, emita primero las retenciones en "Tributos SENIAT → Retenciones" para evitar tener que registrar saldos a favor posteriores.',
+      'La regla de negocio configurable "require_withholding_before_payment" permite bloquear el pago total de facturas con IVA si aún no tienen comprobante de retención emitido; si no está activa, el sistema igual muestra una advertencia fiscal.',
       'Solo marque "Descargar de Inventario" en Notas de Crédito por devolución física real de mercancía; en ajustes de precio, descuentos o retenciones debe permanecer desmarcada.',
       'Use la alícuota "Exento (0%)" para cualquier ajuste puramente financiero como saldos a favor por retenciones de IVA o ISLR.',
+      'Desde "Cuentas por Pagar → Antigüedad de Saldos", el botón "Pagos" permite consultar los abonos de cada factura, abrir su comprobante PDF o "Anular" un pago (revirtiendo automáticamente el saldo CxP y el movimiento bancario).',
     ],
   },
   {

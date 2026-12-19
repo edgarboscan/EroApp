@@ -209,9 +209,12 @@ export class PayablesService {
 
   static async registerPayment(companyId: string, userId: string, data: CreatePayablePaymentInput) {
     const rows = await query<any>(
-      `SELECT p.*, pi.id as invoice_id, pi.invoice_number, b.company_id, s.name as supplier_name
+      `SELECT p.*, pi.id as invoice_id, pi.invoice_number, pi.tax_amount as invoice_tax_amount,
+              b.company_id, s.name as supplier_name,
+              c.is_special_taxpayer, c.iva_retention_rate
        FROM payables p
        INNER JOIN branches b ON p.branch_id = b.id
+       INNER JOIN companies c ON b.company_id = c.id
        INNER JOIN purchase_invoices pi ON p.invoice_id = pi.id
        LEFT JOIN suppliers s ON p.supplier_id = s.id
        WHERE p.id = ? AND b.company_id = ?`,
@@ -239,6 +242,33 @@ export class PayablesService {
       throw new Error(
         `El monto a pagar ($${paymentAmountUsd.toFixed(2)}) supera el saldo pendiente ($${currentBalance.toFixed(2)})`
       );
+    }
+
+    // Control preventivo de retenciones IVA/ISLR antes del pago total en CxP
+    let withholdingWarning: string | null = null;
+    if (Boolean(payable.is_special_taxpayer) && Number(payable.invoice_tax_amount || 0) > 0) {
+      const ivaRows = await query<any>(
+        `SELECT COUNT(*) as cnt FROM tax_withholdings_iva
+         WHERE purchase_invoice_id = ? AND status <> 'ANNULLED'`,
+        [payable.invoice_id]
+      );
+      const hasIvaWithholding = Number(ivaRows[0]?.cnt || 0) > 0;
+      if (!hasIvaWithholding) {
+        const ruleRows = await query<any>(
+          `SELECT is_active FROM business_rules
+           WHERE company_id = ? AND rule_key = 'require_withholding_before_payment'
+           LIMIT 1`,
+          [companyId]
+        ).catch(() => []);
+        const isBlocking = ruleRows.length > 0 && Boolean(ruleRows[0].is_active);
+        const isFullPayment = paymentAmountUsd >= currentBalance - 0.01;
+        if (isBlocking && isFullPayment) {
+          throw new Error(
+            `Pago bloqueado por regla de negocio: la factura ${payable.invoice_number} tiene IVA ($${Number(payable.invoice_tax_amount).toFixed(2)}) y aún no posee comprobante de retención de IVA emitido. Emítalo primero en Tributos SENIAT → Retenciones.`
+          );
+        }
+        withholdingWarning = `Advertencia fiscal: la factura ${payable.invoice_number} aún no tiene comprobante de retención de IVA emitido.`;
+      }
     }
 
     const newAmountPaid = Number((Number(payable.amount_paid) + paymentAmountUsd).toFixed(2));
@@ -345,6 +375,7 @@ export class PayablesService {
         remainingBalance: Math.max(0, newBalance),
         status: newStatus,
         accountingEntryId,
+        withholdingWarning,
       };
     });
   }
@@ -675,12 +706,10 @@ export class PayablesService {
     const rows = await query<any>(
       `SELECT pp.id, pp.payable_id, pp.invoice_id, pp.method, pp.reference_number,
               pp.amount_usd, pp.amount_ves, pp.exchange_rate, pp.notes, pp.created_at,
-              COALESCE(bnk.name, ba.description, 'Tesorería') as bank_name,
-              u.full_name as registered_by_name
+              COALESCE(bnk.name, ba.description, 'Tesorería') as bank_name
        FROM purchase_payments pp
        LEFT JOIN bank_accounts ba ON pp.bank_account_id = ba.id
        LEFT JOIN banks bnk ON ba.bank_id = bnk.id
-       LEFT JOIN users u ON pp.user_id = u.id
        WHERE pp.payable_id = ? OR (? IS NOT NULL AND pp.invoice_id = ?)
        ORDER BY pp.created_at DESC`,
       [payable.id, payable.invoice_id || null, payable.invoice_id || null]
@@ -702,9 +731,129 @@ export class PayablesService {
         amountVES: Number(r.amount_ves || 0),
         exchangeRate: Number(r.exchange_rate || 1),
         bankName: r.bank_name || null,
-        registeredByName: r.registered_by_name || null,
+        registeredByName: null,
         notes: r.notes || null,
       })),
     };
+  }
+
+  /**
+   * Anula / revierte un pago de CxP, restaurando saldo de la cuenta por pagar,
+   * saldo bancario en Tesorería y estado de la factura de compra.
+   */
+  static async annulPayment(
+    companyId: string,
+    userId: string,
+    paymentId: string,
+    reason: string
+  ) {
+    const cleanReason = (reason || '').trim();
+    if (!cleanReason) {
+      throw new Error('Debe indicar el motivo de la anulación del pago');
+    }
+
+    return await withTransaction(async (conn) => {
+      const [payRows]: any = await conn.query(
+        `SELECT pp.*, b.company_id, pi.invoice_number
+         FROM purchase_payments pp
+         INNER JOIN purchase_invoices pi ON pp.invoice_id = pi.id
+         INNER JOIN branches b ON pi.branch_id = b.id
+         WHERE pp.id = ? AND b.company_id = ?
+         FOR UPDATE`,
+        [paymentId, companyId]
+      );
+
+      if (!payRows || payRows.length === 0) {
+        throw new Error('Pago de CxP no encontrado');
+      }
+
+      const pay = payRows[0];
+      const amountUsd = Number(pay.amount_usd || 0);
+      const amountVes = Number(pay.amount_ves || 0);
+
+      // 1. Restaurar saldo en payables
+      if (pay.payable_id) {
+        const [pRows]: any = await conn.query(
+          `SELECT id, amount_total, amount_paid FROM payables WHERE id = ? FOR UPDATE`,
+          [pay.payable_id]
+        );
+        if (pRows && pRows.length > 0) {
+          const newPaid = Math.max(0, Number((Number(pRows[0].amount_paid) - amountUsd).toFixed(2)));
+          const newBal = Number((Number(pRows[0].amount_total) - newPaid).toFixed(2));
+          const newStatus = newPaid <= 0.009 ? 'PENDING' : newBal <= 0.009 ? 'PAID' : 'PARTIAL';
+          await conn.query(
+            `UPDATE payables SET amount_paid = ?, status = ? WHERE id = ?`,
+            [newPaid, newStatus, pay.payable_id]
+          );
+        }
+      }
+
+      // 2. Restaurar estado de factura de compra si estaba PAID
+      await conn.query(
+        `UPDATE purchase_invoices SET status = 'PENDING' WHERE id = ? AND status = 'PAID'`,
+        [pay.invoice_id]
+      );
+
+      // 3. Reintegrar saldo bancario en Tesorería si salió de una cuenta bancaria
+      if (pay.bank_account_id) {
+        const [accRows]: any = await conn.query(
+          `SELECT id, currency, current_balance FROM bank_accounts WHERE id = ? AND company_id = ? FOR UPDATE`,
+          [pay.bank_account_id, companyId]
+        );
+        if (accRows && accRows.length > 0) {
+          const acc = accRows[0];
+          const restoreAmount = acc.currency === 'VES' ? amountVes : amountUsd;
+          const newBal = Number((Number(acc.current_balance) + restoreAmount).toFixed(2));
+          await conn.query(
+            `UPDATE bank_accounts SET current_balance = ?, updated_at = NOW() WHERE id = ?`,
+            [newBal, acc.id]
+          );
+          await conn.query(
+            `INSERT INTO bank_movements (
+              id, account_id, user_id, movement_type, amount, balance_after,
+              movement_date, reference_number, concept, is_reconciled
+            ) VALUES (?, ?, ?, 'DEPOSIT', ?, ?, NOW(), ?, ?, 0)`,
+            [
+              crypto.randomUUID(),
+              acc.id,
+              userId,
+              Math.abs(restoreAmount),
+              newBal,
+              pay.reference_number ? `REV-${pay.reference_number}` : `REV-${paymentId.slice(0, 6).toUpperCase()}`,
+              `Reverso Pago CxP Factura ${pay.invoice_number || ''}: ${cleanReason}`.slice(0, 250),
+            ]
+          );
+        }
+      }
+
+      // 4. Eliminar el registro de pago y dejar traza en auditoría
+      await conn.query(`DELETE FROM purchase_payments WHERE id = ?`, [paymentId]);
+
+      await conn.query(
+        `INSERT INTO audit_logs (id, company_id, user_id, module, action, entity_id, details, created_at)
+         VALUES (?, ?, ?, 'payables', 'ANNUL_PAYMENT', ?, ?, NOW())`,
+        [
+          crypto.randomUUID(),
+          companyId,
+          userId,
+          paymentId,
+          JSON.stringify({
+            invoiceId: pay.invoice_id,
+            invoiceNumber: pay.invoice_number,
+            payableId: pay.payable_id,
+            amountUsd,
+            amountVes,
+            reason: cleanReason,
+          }),
+        ]
+      ).catch(() => {});
+
+      return {
+        paymentId,
+        invoiceNumber: pay.invoice_number,
+        restoredUsd: amountUsd,
+        reason: cleanReason,
+      };
+    });
   }
 }

@@ -694,6 +694,18 @@ posRouter.post('/invoices/:id/reprint-fiscal', authenticate, authorize('pos', 'r
   }
 });
 
+// POST /api/pos/invoices/:id/reprint-fulfillment - Reimprimir únicamente el Documento No Fiscal (Delivery / Pickup)
+posRouter.post('/invoices/:id/reprint-fulfillment', authenticate, authorize('pos', 'read'), async (c) => {
+  const user = c.get('user');
+  const invoiceId = c.req.param('id')!;
+  try {
+    const data = await POSService.reprintFulfillmentNonFiscal(user.companyId, invoiceId);
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'FULFILLMENT_REPRINT_FAILED', message: error.message } }, 400);
+  }
+});
+
 // POST /api/pos/invoices/:id/annul-unprinted - Anular factura fiscal no impresa con autorización
 posRouter.post('/invoices/:id/annul-unprinted', authenticate, authorize('pos', 'read'), async (c) => {
   const user = c.get('user');

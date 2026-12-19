@@ -62,6 +62,19 @@ payablesRouter.post('/payments', authenticate, authorize('payables', 'create'), 
   return c.json({ success: true, data }, 201);
 });
 
+// POST /api/payables/payments/:id/annul - Anular / revertir pago de CxP (restaura saldo CxP y banco)
+payablesRouter.post('/payments/:id/annul', authenticate, authorize(['payables.delete', 'treasury.delete', 'payables.update']), async (c) => {
+  const user = c.get('user');
+  const paymentId = c.req.param('id')!;
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const data = await PayablesService.annulPayment(user.companyId, user.sub, paymentId, String(body.reason || ''));
+    return c.json({ success: true, data });
+  } catch (error: any) {
+    return c.json({ success: false, error: { code: 'PAYMENT_ANNUL_FAILED', message: error.message } }, 400);
+  }
+});
+
 // GET /api/payables/payments/:id/pdf - Descarga / Visualización de Comprobante de Pago a Proveedor
 payablesRouter.get('/payments/:id/pdf', authenticate, authorize('payables', 'read'), async (c) => {
   const user = c.get('user');
